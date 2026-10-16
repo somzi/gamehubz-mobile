@@ -120,10 +120,18 @@ export default function HubsScreen() {
         placeholderData: keepPreviousData,
     });
 
-    const hubs = useMemo(
-        () => hubsQuery.data?.pages.flatMap((p) => p.items) ?? EMPTY_HUBS,
-        [hubsQuery.data],
-    );
+    // Discovery is ordered by follower count, which can shift between page fetches,
+    // so the same hub may come back on two pages — keep only its first occurrence.
+    const hubs = useMemo(() => {
+        const pages = hubsQuery.data?.pages;
+        if (!pages) return EMPTY_HUBS;
+        const seen = new Set<string>();
+        return pages.flatMap((p) => p.items).filter((h) => {
+            if (seen.has(h.id)) return false;
+            seen.add(h.id);
+            return true;
+        });
+    }, [hubsQuery.data]);
 
     // Bottom tabs keep this screen mounted; useRefetchOnFocusIfStale bridges the
     // gap without hammering the API on every focus.
