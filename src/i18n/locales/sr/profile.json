@@ -79,6 +79,7 @@
     "linkFailedBody": "Nijedna aplikacija na uređaju ne može da otvori taj link."
   },
   "friend": {
+    "cancelRequest": "Otkaži zahtev",
     "thisUser": "(bez imena)",
     "removeTitle": "Ukloniti iz prijatelja?",
     "removeMessage": "Korisnik {{name}} više neće biti na tvojoj listi prijatelja. Kasnije možeš poslati novi zahtev.",
@@ -94,11 +95,11 @@
     "notFriendsYet": "Još niste prijatelji",
     "addFriend": "Dodaj prijatelja",
     "requestSentLabel": "Zahtev poslat",
-    "acceptRequest": "Prihvati zahtev",
+    "acceptRequest": "Prihvati",
     "message": "Poruka",
     "unblock": "Odblokiraj",
     "notAvailable": "Nije dostupno",
-    "declineRequest": "Odbij zahtev",
+    "declineRequest": "Odbij",
     "manageFriendship": "Upravljaj prijateljstvom",
     "friends": "Prijatelji",
     "moreOptions": "Još opcija"

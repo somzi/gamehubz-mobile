@@ -79,6 +79,7 @@
     "linkFailedBody": "Żadna aplikacja na tym urządzeniu nie może otworzyć tego linku."
   },
   "friend": {
+    "cancelRequest": "Anuluj zaproszenie",
     "thisUser": "(bez nazwy)",
     "removeTitle": "Usunąć ze znajomych?",
     "removeMessage": "Użytkownik {{name}} zniknie z listy Twoich znajomych. Później możesz wysłać nowe zaproszenie.",
@@ -94,11 +95,11 @@
     "notFriendsYet": "Nie jesteście jeszcze znajomymi",
     "addFriend": "Dodaj do znajomych",
     "requestSentLabel": "Zaproszenie wysłane",
-    "acceptRequest": "Akceptuj zaproszenie",
+    "acceptRequest": "Akceptuj",
     "message": "Wiadomość",
     "unblock": "Odblokuj",
     "notAvailable": "Niedostępne",
-    "declineRequest": "Odrzuć zaproszenie",
+    "declineRequest": "Odrzuć",
     "manageFriendship": "Zarządzaj znajomością",
     "friends": "Znajomi",
     "moreOptions": "Więcej opcji"

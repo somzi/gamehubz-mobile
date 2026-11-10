@@ -79,6 +79,7 @@
     "linkFailedBody": "Nothing on this device can open that link."
   },
   "friend": {
+    "cancelRequest": "Cancel request",
     "thisUser": "this user",
     "removeTitle": "Remove friend?",
     "removeMessage": "You will no longer be friends with {{name}}. You can send a new request later.",
@@ -94,11 +95,11 @@
     "notFriendsYet": "Not friends yet",
     "addFriend": "Add Friend",
     "requestSentLabel": "Request Sent",
-    "acceptRequest": "Accept Request",
+    "acceptRequest": "Accept",
     "message": "Message",
     "unblock": "Unblock",
     "notAvailable": "Not available",
-    "declineRequest": "Decline request",
+    "declineRequest": "Decline",
     "manageFriendship": "Manage friendship",
     "friends": "Friends",
     "moreOptions": "More options"

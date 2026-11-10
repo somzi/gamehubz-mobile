@@ -79,6 +79,7 @@
     "linkFailedBody": "Nenhum app neste dispositivo pode abrir esse link."
   },
   "friend": {
+    "cancelRequest": "Cancelar pedido",
     "thisUser": "este usuário",
     "removeTitle": "Remover amizade?",
     "removeMessage": "Você não será mais amigo de {{name}}. Você pode enviar um novo pedido depois.",
@@ -94,11 +95,11 @@
     "notFriendsYet": "Ainda não são amigos",
     "addFriend": "Adicionar amigo",
     "requestSentLabel": "Pedido enviado",
-    "acceptRequest": "Aceitar pedido",
+    "acceptRequest": "Aceitar",
     "message": "Mensagem",
     "unblock": "Desbloquear",
     "notAvailable": "Indisponível",
-    "declineRequest": "Recusar pedido",
+    "declineRequest": "Recusar",
     "manageFriendship": "Gerenciar amizade",
     "friends": "Amigos",
     "moreOptions": "Mais opções"

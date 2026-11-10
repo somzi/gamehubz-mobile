@@ -17,14 +17,17 @@ function loadFunction(path, select, bindings) {
     visit(source);
     if (!initializer) throw Error('Missing callback in: ' + path);
     const expression = initializer.getText(source).replace(/^export\s+(?:default\s+)?/, '');
-    const { outputText } = ts.transpileModule('const run = ' + expression + ';', {
+    const { outputText } = ts.transpileModule('const loadedTestExpression = ' + expression + ';', {
         compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
     });
-    return new Function(...Object.keys(bindings), outputText + ';return run;')(...Object.values(bindings));
+    return new Function(...Object.keys(bindings), outputText + ';return loadedTestExpression;')(...Object.values(bindings));
 }
 
 export const loadFetcher = (path, name, bindings) => loadFunction(path, (node, source) =>
     ts.isVariableDeclaration(node) && node.name.getText(source) === name ? node.initializer : null, bindings);
+
+export const loadHookCallback = (path, hook, bindings) => loadFunction(path, (node, source) =>
+    ts.isCallExpression(node) && node.expression.getText(source) === hook ? node.arguments[0] : null, bindings);
 
 export const loadDeclaredFunction = (path, name, bindings) => loadFunction(path, node =>
     ts.isFunctionDeclaration(node) && node.name?.text === name ? node : null, bindings);
