@@ -291,6 +291,8 @@
     "deadlineAfterOpen": "Deadline must be after the open time",
     "localTimezone": "Times are shown in your local timezone",
     "saveSchedule": "Save Schedule",
+    "scheduleTitle": "Round {{round}} Schedule",
+    "playWindow": "Players get {{window}} to play",
     "roundOpenTime": "Round Open Time",
     "clearOpenTime": "Clear Open Time",
     "clearDeadline": "Clear Deadline"

@@ -375,9 +375,10 @@ test('a list read started before a mutation cannot make the hidden tournament li
 for (const [name, args] of [['handleApproveProposal', []], ['handleAvailabilitySubmit', [[], ['2026-10-03T17:00:00Z']]]]) {
     test(`the actual card ${name} reports its tournament only after a successful mutation`, async () => {
         for (const ok of [true, false]) {
-            const changed = [];
+            const changed = [], reread = [];
             const run = loadFetcher('src/components/match/MatchScheduleCard.tsx', name, {
                 matchId: 'M', tournamentId: 'A', onMatchUpdate: id => changed.push(id),
+                fetchDbHomeUserId: force => { reread.push(force); },
                 ENDPOINTS: { APPROVE_MATCH_RESULT: 'approve', SUBMIT_MATCH_AVAILABILITY: 'availability' },
                 authenticatedFetch: async () => ({ ok, json: async () => ({}), text: async () => 'rejected' }),
                 setIsApproving() {}, setIsSubmitting() {}, setError() {}, setModalVisible() {}, refreshBadges() {},
@@ -386,6 +387,8 @@ for (const [name, args] of [['handleApproveProposal', []], ['handleAvailabilityS
             if (!ok && name === 'handleAvailabilitySubmit') await assert.rejects(run(...args));
             else await run(...args);
             assert.deepEqual(changed, ok ? ['A'] : []);
+            // A refused approval means the report on screen is not the one on record: read it again.
+            if (name === 'handleApproveProposal') assert.deepEqual(reread, ok ? [] : [true]);
         }
     });
 }

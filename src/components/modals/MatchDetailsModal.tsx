@@ -70,6 +70,7 @@ import {
 import { dateLocale } from '../../i18n';
 import { useModalHandoff, useModalPresence } from '../../lib/modalHandoff';
 import { useRequestGate } from '../../hooks/useRequestGate';
+import { useLiveMatchRefresh } from '../../hooks/useLiveMatchRefresh';
 
 export type MatchStatus = 'pending_availability' | 'scheduled' | 'ready_phase' | 'completed';
 
@@ -921,6 +922,10 @@ export function MatchDetailsModal({
 
             if (!response.ok) {
                 const text = await response.text();
+                // A refusal usually means the match moved on under this form — the opponent
+                // reported first, the result was confirmed. Show what the server has, next to
+                // its reason, instead of leaving the form that can no longer be sent.
+                void fetchMatchDetails(true);
                 throw new Error(text || t('details.reportResultFailed'));
             }
 
@@ -985,6 +990,8 @@ export function MatchDetailsModal({
             });
             if (!response.ok) {
                 const text = await response.text();
+                // The report on screen is no longer the one on record (amended, withdrawn, settled).
+                void fetchMatchDetails(true);
                 throw new Error(text || t('details.approveResultFailed'));
             }
             if (onMatchUpdate) onMatchUpdate();
@@ -1008,6 +1015,7 @@ export function MatchDetailsModal({
             });
             if (!response.ok) {
                 const text = await response.text();
+                void fetchMatchDetails(true);
                 throw new Error(text || t('details.rejectResultFailed'));
             }
             if (onMatchUpdate) onMatchUpdate();
@@ -1408,6 +1416,14 @@ export function MatchDetailsModal({
     // Opponent (or any privileged user) can confirm; the proposer cannot self-approve.
     const canDecideOnProposal = hasPendingProposal && !isProposer && (isParticipant || isPrivileged);
 
+    // Edit mode belongs to a report this user may amend. It outlives the window (only another
+    // match resets it), so left on from an earlier report — edit opened, window closed, that report
+    // since rejected and replaced by the opponent's — it kept the opponent's report, and the
+    // Approve button on it, hidden behind an edit form.
+    useEffect(() => {
+        if (isEditingProposal && hasPendingProposal && !isProposer && !isPrivileged) setIsEditingProposal(false);
+    }, [isEditingProposal, hasPendingProposal, isProposer, isPrivileged]);
+
     // Double walkover: admin/owner only, on an unplayed match with both players set. Elimination
     // matches additionally need somewhere to advance the surviving opponent into (this also hides
     // the action on play-in matches, whose slots must always produce a qualifier — backend rejects
@@ -1485,16 +1501,15 @@ export function MatchDetailsModal({
             || (activeTab === 'insights' && !showInsightsTab)) setActiveTab('match');
     }, [activeTab, showScheduleTab, showInsightsTab]);
 
-    // While a ready check is open, the other side's confirmation is the one piece of state that
-    // changes without this user touching anything — and it is what unlocks the result form. Poll
-    // for it rather than leaving them staring at a stale "waiting" panel. Stops the moment both
-    // are in, so a played match costs nothing.
-    useEffect(() => {
-        if (!visible || !checkInLive || bothCheckedIn) return;
-
-        const id = setInterval(() => { fetchMatchDetails(true); }, 20000);
-        return () => clearInterval(id);
-    }, [visible, checkInLive, bothCheckedIn, matchId]);
+    // What the other side does reaches this window without this user touching anything: a result
+    // reported and waiting to be confirmed, this user's own report confirmed or rejected, the
+    // ready-check answer that unlocks the form. Loaded once on opening, none of it ever showed —
+    // the opponent reported, and the player still on this screen had nothing to confirm. Quiet, so
+    // a half-typed score survives it; only while a result can still arrive.
+    useLiveMatchRefresh(
+        visible && !!matchId && (effectiveStatus === 'scheduled' || effectiveStatus === 'ready_phase'),
+        () => { void fetchMatchDetails(true); },
+    );
 
     const hasLiveStream = streams.some(s => s.status === MatchStreamStatus.Live);
     // Completed matches keep the conversation visible but block new messages. A no-show stays

@@ -504,6 +504,18 @@ export function EditTournamentModal({ visible, onClose, tournament, onSaveSucces
         setStep(Math.max(0, Math.min(index, STEP_KEYS.length - 1)));
     };
 
+    // Android back reaches this Modal, never the date picker's BackHandler (a native Modal takes the
+    // key itself), so it used to close the whole form from inside a picker. Back closes an open date
+    // picker first, then goes a step back, and closes the form only from the first step.
+    const handleBack = () => {
+        if (isSubmitting) return;
+        if (showStartDatePicker) setShowStartDatePicker(false);
+        else if (showRegDeadlinePicker) setShowRegDeadlinePicker(false);
+        else if (showRegOpensPicker) setShowRegOpensPicker(false);
+        else if (step > 0) goToStep(step - 1);
+        else onClose();
+    };
+
     const handleSave = async () => {
         for (let index = 0; index < STEP_KEYS.length; index++) {
             const problem = stepError(index);
@@ -639,7 +651,7 @@ export function EditTournamentModal({ visible, onClose, tournament, onSaveSucces
     ) => {
         if (!visible) return null;
         return (
-            <Modal visible={visible} transparent animationType="fade">
+            <Modal visible={visible} transparent animationType="fade" onRequestClose={onCloseModal}>
                 <Pressable className="flex-1 bg-black/60 justify-center px-6" onPress={onCloseModal}>
                     <View
                         className="rounded-3xl max-h-[60%] overflow-hidden"
@@ -1184,7 +1196,7 @@ export function EditTournamentModal({ visible, onClose, tournament, onSaveSucces
             // Edge to edge on Android too, so the safe-area padding below is the only spacing.
             statusBarTranslucent
             navigationBarTranslucent
-            onRequestClose={onClose}
+            onRequestClose={handleBack}
         >
             <KeyboardAvoidingView behavior="padding" className="flex-1 bg-background">
                 {/* The whole screen, like creating one: the same height on every step, so the buttons

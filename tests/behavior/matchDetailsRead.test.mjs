@@ -7,9 +7,11 @@ const { createSingleFlight } = await load('singleFlight');
 const { createRequestGate } = await load('requestGate');
 
 function details(responses) {
-    const state = { requests: 0, home: null, loaded: false };
+    const state = { requests: 0, home: null, loaded: false, status: 'scheduled', settledWhileOpen: { current: false } };
     const bindings = {
         detailsRead: createSingleFlight(), requests: createRequestGate(), matchId: 'match',
+        initialStatus: 'scheduled', settledWhileOpen: state.settledWhileOpen,
+        setCurrentStatus: status => { state.status = status; },
         authenticatedFetch: () => { state.requests++; return responses.shift().promise; },
         ENDPOINTS: { GET_MATCH_DETAILS: id => id }, normalizeEvidenceItems: () => [],
         normalizeCondition: v => v, seriesGamesFrom: () => [], normalizeBestOf: v => v,
@@ -41,4 +43,26 @@ test('a successful mutation forces a fresh lookup; an older reply cannot overwri
     fresh.resolve(success('new-home')); assert.equal(await after, 'new-home');
     old.resolve(success('old-home')); assert.equal(await before, null);
     assert.equal(state.home, 'new-home');
+});
+
+const reply = body => ({ promise: Promise.resolve({ ok: true, json: async () => body }) });
+
+test('a read that finds the match settled closes the entry form and owes the list a refresh', async () => {
+    // The opponent confirmed this user's report: the report is gone from the details, the list row
+    // still says "scheduled" — without the status the empty form came back for a finished match.
+    const { read, state } = details([reply({ homeUserId: 'home', awayUserId: 'away', status: 4 })]);
+    await read();
+    assert.equal(state.status, 'completed'); assert.equal(state.settledWhileOpen.current, true);
+});
+
+test('an open match stays open; a team game reads its own status, not the tie\'s', async () => {
+    const open = details([reply({ homeUserId: 'home', awayUserId: 'away', status: 2 })]);
+    await open.read();
+    assert.equal(open.state.status, 'scheduled'); assert.equal(open.state.settledWhileOpen.current, false);
+
+    // TeamMatchStatus.Processing is 4 as well — the tie's status must never be read as the game's.
+    const team = details([reply({ status: 4, subMatches: [{ matchId: 'match', status: 2,
+        homePlayer: { userId: 'home' }, awayPlayer: { userId: 'away' } }] })]);
+    assert.equal(await team.read(), 'home');
+    assert.equal(team.state.status, 'scheduled'); assert.equal(team.state.settledWhileOpen.current, false);
 });

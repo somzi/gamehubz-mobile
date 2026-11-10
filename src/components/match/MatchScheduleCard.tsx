@@ -26,6 +26,7 @@ import { authenticatedFetch, ENDPOINTS } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { useBadges } from '../../context/BadgesContext';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
+import { useLiveMatchRefresh } from '../../hooks/useLiveMatchRefresh';
 import * as ImagePicker from 'expo-image-picker';
 import { PendingEvidenceStrip } from './PendingEvidenceStrip';
 import { MatchChatPanel } from './MatchChatPanel';
@@ -493,6 +494,8 @@ function MatchScheduleCardBase({
         }
     };
 
+    // The details said the match is over while the list still shows it as open — see the read below.
+    const settledWhileOpen = useRef(false);
     const detailsRead = React.useMemo(() => createSingleFlight<string | null>(), [matchId]);
     const fetchDbHomeUserId = (force = false): Promise<string | null> => detailsRead(async () => {
         const isCurrent = requests.begin('fetchDbHomeUserId');
@@ -539,6 +542,9 @@ function MatchScheduleCardBase({
                 let allowsTie = Boolean(data.allowsTieBreak ?? data.AllowsTieBreak ?? false);
                 // Per game on a team tie, like the evidence it points at.
                 let hasVerifications = Boolean(data.hasResultVerifications ?? data.HasResultVerifications ?? false);
+                // MatchStatus of this game. A team tie's own status is a different enum, so on a
+                // team game it is only ever read off the sub-match below.
+                let matchStatus = (data.subMatches || data.SubMatches) ? null : (data.status ?? data.Status ?? null);
 
                 if (!homeUserId) {
                     const subs = data.subMatches || data.SubMatches || [];
@@ -570,7 +576,18 @@ function MatchScheduleCardBase({
                         // A level sub-match is never replayed — the tie resolves it one level up.
                         allowsTie = false;
                         hasVerifications = Boolean(sub.hasResultVerifications ?? sub.HasResultVerifications ?? false);
+                        matchStatus = sub.status ?? sub.Status ?? null;
                     }
+                }
+
+                // Settled since the list was read — the opponent confirmed this user's report, an
+                // organizer entered the result (Completed = 4, NoShow = 5). The row still says
+                // "scheduled", and with the report gone from the details the entry form would come
+                // back for a match that is over. The list catches up when the sheet closes: doing it
+                // now would take this card, and the sheet with it, off the screen mid-read.
+                if (Number(matchStatus) === 4 || Number(matchStatus) === 5) {
+                    setCurrentStatus('completed');
+                    if (initialStatus !== 'completed') settledWhileOpen.current = true;
                 }
 
                 setSeriesFormat({
@@ -652,6 +669,8 @@ function MatchScheduleCardBase({
             });
             if (!response.ok) {
                 const text = await response.text();
+                // The report on screen is no longer the one on record (amended, withdrawn, settled).
+                void fetchDbHomeUserId(true);
                 throw new Error(text || t('card.approveFailed'));
             }
             setModalVisible(false);
@@ -678,6 +697,7 @@ function MatchScheduleCardBase({
             });
             if (!response.ok) {
                 const text = await response.text();
+                void fetchDbHomeUserId(true);
                 throw new Error(text || t('card.rejectFailed'));
             }
             // Refresh details so the modal returns to the empty-score state and the proposer can resubmit.
@@ -707,6 +727,12 @@ function MatchScheduleCardBase({
             setShowVerifySheet(false);
             // The preview lives inside the sheet now: left set, it would be back up on the next opening.
             setPreviewItem(null);
+            // The match was settled under the open sheet; now that it is down, let the list drop it.
+            // Not on the way to a profile — the card has to still be there to come back to.
+            if (settledWhileOpen.current && !reopenOnFocusRef.current) {
+                settledWhileOpen.current = false;
+                if (onMatchUpdate) onMatchUpdate(tournamentId);
+            }
             return;
         }
 
@@ -725,17 +751,21 @@ function MatchScheduleCardBase({
         }
     }, [modalVisible, matchId]); // Removed currentStatus from dependencies to prevent re-fetching on status changes
 
-    // While a ready check is open, the opponent's confirmation arrives without this user touching
-    // anything — and it is what unlocks the result form. Poll for it instead of leaving them on a
-    // stale "waiting" panel. Stops the moment both are in.
-    useEffect(() => {
-        if (!modalVisible || !checkInEnabled) return;
-        if (!checkInState.checkInDeadline) return;
-        if (checkInState.homeCheckedInOn && checkInState.awayCheckedInOn) return;
+    // What the opponent does reaches this sheet without this user touching anything: a result
+    // reported and waiting to be confirmed, this user's own report confirmed or rejected, the
+    // ready-check answer that unlocks the form. Loaded once on opening, none of it ever showed —
+    // the opponent reported, and the player still in this sheet had nothing to confirm. Only while
+    // a result can still arrive; the read leaves the calendar and whatever is being typed alone.
+    useLiveMatchRefresh(
+        modalVisible && currentStatus !== 'completed',
+        () => { void fetchDbHomeUserId(); },
+    );
 
-        const id = setInterval(() => { fetchDbHomeUserId(); }, 20000);
-        return () => clearInterval(id);
-    }, [modalVisible, matchId, checkInEnabled, checkInState.checkInDeadline, checkInState.homeCheckedInOn, checkInState.awayCheckedInOn]);
+    // A result can be reported from the bracket without the pair ever agreeing a time here. The
+    // match then still sits under "Needs attention" as unscheduled, and this sheet offered its
+    // calendar and nothing else: the report could only be confirmed by finding the match in the
+    // bracket. A waiting report takes the sheet over, whatever the schedule says.
+    const resultWaiting = requireResultApproval && !!proposedByUserId;
 
     const handleAvailabilitySubmit = async (slots: string[], dateTimeSlots: string[]) => {
         try {
@@ -974,6 +1004,10 @@ function MatchScheduleCardBase({
             // The server's reason is localized and belongs on screen.
             if (!response.ok) {
                 const text = await response.text().catch(() => '');
+                // A refusal usually means the match moved on under this form — the opponent
+                // reported first, the result was confirmed. Show what the server has, next to its
+                // reason, instead of leaving a form that can no longer be sent.
+                void fetchDbHomeUserId(true);
                 throw new Error(text || t('card.reportError'));
             }
 
@@ -1485,7 +1519,7 @@ function MatchScheduleCardBase({
                                             paddingBottom: 20,
                                         }}
                                     >
-                                        {currentStatus === 'pending_availability' && (
+                                        {currentStatus === 'pending_availability' && !resultWaiting && (
                                             <View className="flex-1">
                                                 {!detailsLoaded || isLoadingAvailability ? (
                                                     <View
@@ -1513,7 +1547,8 @@ function MatchScheduleCardBase({
                                             </View>
                                         )}
 
-                                        {(currentStatus === 'scheduled' || currentStatus === 'ready_phase') && matchTime && (() => {
+                                        {(((currentStatus === 'scheduled' || currentStatus === 'ready_phase') && matchTime)
+                                            || (currentStatus === 'pending_availability' && resultWaiting)) && (() => {
                                             const hasPendingProposal = requireResultApproval && !!proposedByUserId;
                                             const meId = user?.id?.toLowerCase();
                                             const isProposer = hasPendingProposal && !!meId && proposedByUserId?.toLowerCase() === meId;
@@ -1523,6 +1558,12 @@ function MatchScheduleCardBase({
                                             // Edit is available to the proposer (to amend their own report) and to privileged users
                                             // (admin / hub owner) who can override and finalize from any side.
                                             const canEdit = hasPendingProposal && (isProposer || isPrivileged);
+                                            // Edit mode only means something while there is a report this user may
+                                            // amend. The flag outlives the sheet, so left on from an earlier report
+                                            // (edit opened, sheet closed, that report since rejected and replaced by
+                                            // the opponent's) it hid the opponent's report and the form alike —
+                                            // nothing left on screen to confirm.
+                                            const editing = isEditingProposal && canEdit;
 
                                             // Map the DB home/away scores back to the visual left/right so the proposer sees
                                             // their reported numbers in the same orientation they entered them.
@@ -1597,7 +1638,7 @@ function MatchScheduleCardBase({
                                                 )}
 
                                                 {/* Pending Proposal Card — hidden while editing so the edit form gets the full stage. */}
-                                                {hasPendingProposal && !isEditingProposal && (
+                                                {hasPendingProposal && !editing && (
                                                     <View className={cn(
                                                         "rounded-[20px] p-4",
                                                         isPremium ? "bg-card/60 border border-white/[0.06]" : "bg-muted/10 border border-border/10"
@@ -1680,7 +1721,7 @@ function MatchScheduleCardBase({
                                                             tone="proposed"
                                                         />
 
-                                                        {(canDecide || (canEdit && !isEditingProposal)) && (
+                                                        {(canDecide || canEdit) && (
                                                             <View className="flex-row gap-2.5 mt-4">
                                                                 {canDecide && (
                                                                     <Pressable
@@ -1708,7 +1749,7 @@ function MatchScheduleCardBase({
                                                                         )}
                                                                     </Pressable>
                                                                 )}
-                                                                {canEdit && !isEditingProposal && (
+                                                                {canEdit && (
                                                                     <Pressable
                                                                         onPress={() => {
                                                                             setHomeScore(String(visualLeftScore ?? ''));
@@ -1727,7 +1768,7 @@ function MatchScheduleCardBase({
                                                 )}
 
                                                 {/* Slim divider before the evidence section */}
-                                                {hasPendingProposal && !isEditingProposal && (
+                                                {hasPendingProposal && !editing && (
                                                     <View className={cn("h-px mx-2", isPremium ? "bg-white/[0.06]" : "bg-muted/20")} />
                                                 )}
 
@@ -1748,10 +1789,11 @@ function MatchScheduleCardBase({
                                                     - Shown when there's no pending proposal (default flow)
                                                     - Hidden for the opponent when a proposal is pending (they Approve / Reject instead;
                                                       if they want to counter-propose they can Reject first)
-                                                    - Shown for the proposer only when they click "Edit My Report" */}
-                                                {(!hasPendingProposal || (isProposer && isEditingProposal)) && (<>
+                                                    - Shown for whoever may amend the report (its proposer, the hub owner) once
+                                                      they tap "Edit" — the owner's Edit used to hide the report and show nothing */}
+                                                {(!hasPendingProposal || editing) && (<>
                                                 {/* Edit-mode banner */}
-                                                {isEditingProposal && (
+                                                {editing && (
                                                     <View className={cn(
                                                         "rounded-[20px] p-4 flex-row items-center gap-3",
                                                         isPremium ? "bg-warning/[0.08] border border-warning/20" : "bg-warning/10 border border-warning/20"
@@ -1931,7 +1973,7 @@ function MatchScheduleCardBase({
 
                                                 {/* Submit Button */}
                                                 <View className="mt-1 flex-row gap-3">
-                                                    {isEditingProposal && (
+                                                    {editing && (
                                                         <Pressable
                                                             onPress={() => { setIsEditingProposal(false); setHomeScore(''); setAwayScore(''); setError(null); }}
                                                             className="flex-1 h-14 rounded-2xl border border-white/[0.06] bg-white/[0.04] items-center justify-center active:opacity-70"
@@ -1944,7 +1986,7 @@ function MatchScheduleCardBase({
                                                         // Also held while the details load: the format decides what a valid
                                                         // submission even looks like.
                                                         disabled={isSubmitting || isRoundLocked || !detailsLoaded || reportBlocked}
-                                                        className={cn("h-14 rounded-2xl overflow-hidden active:opacity-90", isEditingProposal ? "flex-1" : "w-full")}
+                                                        className={cn("h-14 rounded-2xl overflow-hidden active:opacity-90", editing ? "flex-1" : "w-full")}
                                                         style={{
                                                             shadowColor: isRoundLocked ? '#475569' : '#10B981',
                                                             shadowOpacity: isRoundLocked ? 0.15 : 0.38,
@@ -1978,7 +2020,7 @@ function MatchScheduleCardBase({
                                                                             ? t('checkIn.blockedShort')
                                                                             : verificationBlocks
                                                                             ? t('verification.blockedShort')
-                                                                            : isEditingProposal
+                                                                            : editing
                                                                                 ? t('card.updateReport')
                                                                                 // A level knockout series is reported now and decided by a
                                                                                 // tiebreak later — say so on the button rather than letting

@@ -16,6 +16,7 @@ test('every tournament notification refreshes an already-focused route; ordinary
         useCallback: fn => fn, id: 'A', user: { id: 'viewer' }, notificationRefreshKey: key, consumedNotification, activeTabRef, routeParamsRef,
         fetchTournamentDetails: (silent, force) => calls.push(['overview', force]),
         fetchParticipants: force => calls.push(['participants', force]), fetchBracket: (silent, force) => calls.push(['bracket', force]),
+        fetchMyInvite: () => {},
     });
     await route(nav, { type: 'tournamentwon', tournamentId: 'A' });
     const first = focus(dispatches[0].params.notificationRefreshKey); first();

@@ -297,6 +297,8 @@
     "deadlineAfterOpen": "Termin musi być późniejszy niż otwarcie",
     "localTimezone": "Godziny są pokazane w Twojej strefie czasowej",
     "saveSchedule": "Zapisz terminy",
+    "scheduleTitle": "Terminy rundy {{round}}",
+    "playWindow": "Gracze mają {{window}} na rozegranie meczu",
     "roundOpenTime": "Godzina otwarcia rundy",
     "clearOpenTime": "Wyczyść godzinę otwarcia",
     "clearDeadline": "Wyczyść termin"

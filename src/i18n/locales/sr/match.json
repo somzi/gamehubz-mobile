@@ -294,6 +294,8 @@
     "deadlineAfterOpen": "Rok mora biti posle otvaranja",
     "localTimezone": "Vremena su prikazana u tvojoj vremenskoj zoni",
     "saveSchedule": "Sačuvaj raspored",
+    "scheduleTitle": "Raspored runde {{round}}",
+    "playWindow": "Igrači imaju {{window}} da odigraju meč",
     "roundOpenTime": "Vreme otvaranja runde",
     "clearOpenTime": "Obriši vreme otvaranja",
     "clearDeadline": "Obriši rok"

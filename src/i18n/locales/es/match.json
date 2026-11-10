@@ -291,6 +291,8 @@
     "deadlineAfterOpen": "El plazo debe ser posterior a la hora de apertura",
     "localTimezone": "Las horas se muestran en tu zona horaria local",
     "saveSchedule": "Guardar programación",
+    "scheduleTitle": "Programación de la ronda {{round}}",
+    "playWindow": "Los jugadores tienen {{window}} para jugar",
     "roundOpenTime": "Hora de apertura de la ronda",
     "clearOpenTime": "Borrar hora de apertura",
     "clearDeadline": "Borrar plazo"

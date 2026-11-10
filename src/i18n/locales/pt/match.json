@@ -291,6 +291,8 @@
     "deadlineAfterOpen": "O prazo precisa ser depois do horário de abertura",
     "localTimezone": "Os horários são mostrados no seu fuso horário",
     "saveSchedule": "Salvar agenda",
+    "scheduleTitle": "Agenda da rodada {{round}}",
+    "playWindow": "Os jogadores têm {{window}} para jogar",
     "roundOpenTime": "Horário de abertura da rodada",
     "clearOpenTime": "Limpar horário de abertura",
     "clearDeadline": "Limpar prazo"

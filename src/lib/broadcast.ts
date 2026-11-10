@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
+import Constants from 'expo-constants';
 import i18n from '../i18n';
 import { authenticatedFetch, ENDPOINTS, getErrorMessage } from './api';
 import {
     addBroadcastStatusListener,
     BroadcastStatus,
     getBroadcastStatus,
-    isBroadcastAvailable,
+    isBroadcastAvailable as isNativeBroadcastAvailable,
     startBroadcast,
     stopBroadcast,
 } from '../../modules/gamehubz-broadcast';
@@ -21,8 +22,12 @@ import type { StreamAccountPlatform } from './streamAccounts';
  * also closes the stream on the backend right away (the capture process may not get the chance).
  */
 
-export { isBroadcastAvailable };
 export type { BroadcastStatus };
+
+/** Off until the permissions are sorted out — the switch is BROADCAST_ENABLED in app.config.js. */
+export function isBroadcastAvailable(): boolean {
+    return Constants.expoConfig?.extra?.broadcastEnabled === true && isNativeBroadcastAvailable();
+}
 
 // 720p30 at 2.5 Mbps: a clean picture for a phone game, and light enough that the upload doesn't
 // crowd out the match itself on the same connection. The iOS extension also has a hard memory cap.

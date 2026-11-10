@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
     View,
     Text,
@@ -9,6 +9,7 @@ import {
     ActivityIndicator,
     KeyboardAvoidingView,
     Keyboard,
+    BackHandler,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '../ui/Button';
@@ -514,6 +515,39 @@ export function CreateTournamentModal({ visible, onClose, hubId }: CreateTournam
         setStep(next);
         setFurthestStep(current => Math.max(current, next));
     };
+
+    // The form is an overlay on Manage Hub, not a native Modal: an unhandled Android back popped
+    // Manage Hub and threw the whole form away. Back closes an open list first, then goes a step
+    // back, and closes the form only from the first step. The date pickers register their own back
+    // handler when they open, so they still take it first. The ref keeps this one registered once.
+    const handleBackRef = useRef<() => void>(() => {});
+    handleBackRef.current = () => {
+        if (isSubmitting) return;
+        const openList = [
+            [showHubPicker, setShowHubPicker],
+            [showRegionPicker, setShowRegionPicker],
+            [showCurrencyPicker, setShowCurrencyPicker],
+            [showDurationUnitPicker, setShowDurationUnitPicker],
+            [showSwissKnockoutPicker, setShowSwissKnockoutPicker],
+        ] as const;
+        const open = openList.find(([shown]) => shown);
+        if (open) open[1](false);
+        else if (step > 0 && !createdPrivate) goToStep(step - 1);
+        else onClose();
+    };
+    useEffect(() => {
+        if (!visible) return;
+        const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+            handleBackRef.current();
+            return true;
+        });
+        // The iOS edge swipe would pop Manage Hub from under the form the same way.
+        navigation.setOptions({ gestureEnabled: false });
+        return () => {
+            sub.remove();
+            navigation.setOptions({ gestureEnabled: undefined });
+        };
+    }, [visible, navigation]);
 
     const handleSubmit = async () => {
         for (let index = 0; index < STEP_KEYS.length; index++) {
