@@ -61,7 +61,7 @@ const REGION_OPTIONS = [
 const prizeCurrencies = [
     { value: '1', label: 'EUR' },
     { value: '2', label: 'USD' },
-    { value: '3', label: 'StarPass' },
+    { value: '3', label: 'Star Pass' },
     { value: '4', label: 'FCP' },
 ];
 
@@ -318,6 +318,7 @@ export function CreateTournamentModal({ visible, onClose, hubId }: CreateTournam
     };
 
     const getCurrencyLabel = () => {
+        if (prizeCurrency === '3') return 'SP';
         return prizeCurrencies.find(c => c.value === prizeCurrency)?.label || t('form.currency');
     };
 
