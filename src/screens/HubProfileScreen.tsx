@@ -22,6 +22,7 @@ import { useBadges } from '../context/BadgesContext';
 import { SocialLinks } from '../components/profile/SocialLinks';
 import { SocialType } from '../types/auth';
 import { getSocialUrl } from '../lib/social';
+import { getRegionName } from '../lib/countries';
 import { ShareHubCardModal } from '../components/modals/ShareHubCardModal';
 import { ConfirmationModal } from '../components/modals/ConfirmationModal';
 import { SourceNotificationsButton } from '../components/ui/SourceNotificationsButton';
@@ -43,7 +44,6 @@ const HUB_EMBLEM_RING = ['#34D399', '#2DD4ED'] as const;
 export default function HubProfileScreen() {
     const { t } = useTranslation('hub');
     const { t: tCommon } = useTranslation('common');
-    const { t: tAuth } = useTranslation('auth');
     const route = useRoute<HubProfileRouteProp>();
     const navigation = useNavigation<any>();
     const { id } = route.params;
@@ -467,7 +467,7 @@ export default function HubProfileScreen() {
                             dateIso={(tournament.status === 0 && tournament.registrationOpensAt)
                                 ? tournament.registrationOpensAt
                                 : tournament.startDate}
-                            region={tournament.region === 1 ? tAuth('region.northAmerica') : tAuth('region.europe')}
+                            region={getRegionName(tournament.region ?? tournament.Region)}
                             prizePool={`${getCurrencySymbol(tournament.prizeCurrency)}${tournament.prize}`}
                             players={new Array(tournament.numberOfParticipants || 0).fill({})}
                             onClick={() => openTournament(tournament.id)}

@@ -19,6 +19,7 @@ import { PLAYER_PROFILE_KEY, fetchPlayerProfile } from '../lib/profileQueries';
 import { UserInfo, SocialType } from '../types/auth';
 import { PlayerMatchesDto } from '../types/user';
 import { formatDateSafe, getCurrencySymbol } from '../lib/utils';
+import { getRegionName } from '../lib/countries';
 import { getSocialUrl, withDiscordProfileLink } from '../lib/social';
 import { SharePlayerCardModal } from '../components/modals/SharePlayerCardModal';
 import { Button } from '../components/ui/Button';
@@ -394,7 +395,7 @@ export default function PlayerProfileScreen() {
                                                 status={getTournamentStatus(row.status)}
                                                 date={formatDateSafe(row.startDate, tCommon('app.notAvailableShort'))}
                                                 dateIso={row.startDate}
-                                                region={t('regionGlobal')}
+                                                region={getRegionName(row.region ?? row.Region)}
                                                 prizePool={`${getCurrencySymbol(row.prizeCurrency)}${row.prize}`}
                                                 players={new Array(row.numberOfParticipants || 0).fill({})}
                                                 onClick={() => openTournament(row.id)}
