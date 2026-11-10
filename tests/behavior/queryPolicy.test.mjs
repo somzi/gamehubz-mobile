@@ -383,12 +383,15 @@ for (const [name, args] of [['handleApproveProposal', []], ['handleAvailabilityS
                 authenticatedFetch: async () => ({ ok, json: async () => ({}), text: async () => 'rejected' }),
                 setIsApproving() {}, setIsSubmitting() {}, setError() {}, setModalVisible() {}, refreshBadges() {},
                 setMySlots() {}, console: { error() {} }, t: key => key,
+                finishAfterSettle: loadFetcher('src/components/match/MatchScheduleCard.tsx', 'finishAfterSettle', {
+                    adminHelpRequested: false, setModalVisible() {}, tournamentId: 'A', onMatchUpdate: id => changed.push(id),
+                }),
             });
             if (!ok && name === 'handleAvailabilitySubmit') await assert.rejects(run(...args));
             else await run(...args);
             assert.deepEqual(changed, ok ? ['A'] : []);
-            // A refused approval means the report on screen is not the one on record: read it again.
-            if (name === 'handleApproveProposal') assert.deepEqual(reread, ok ? [] : [true]);
+            // Both a confirmed result and a refusal refresh the report shown under the help prompt.
+            if (name === 'handleApproveProposal') assert.deepEqual(reread, [true]);
         }
     });
 }

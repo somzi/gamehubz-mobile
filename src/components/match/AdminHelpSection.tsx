@@ -22,7 +22,7 @@ interface AdminHelpSectionProps {
     requestedByMe?: boolean;
     /** Participants get the "Request Admin Help" entry point. */
     isParticipant: boolean;
-    /** Hub owner / hub admin / platform admin — gets the "Mark Resolved" action. */
+    /** Organizer permission. The requester can also close their own request. */
     canResolve: boolean;
     /** Called after a successful request / resolve so the host can refresh its data. */
     onChanged?: () => void;
@@ -32,8 +32,7 @@ interface AdminHelpSectionProps {
  * "Request Admin Help" escalation for a match.
  *
  * - Participant, no open request  → amber call-to-action card (confirm dialog → POST).
- * - Open request                  → amber status banner; admins also get a green
- *                                   "Mark Resolved" button.
+ * - Open request                  → status banner; requester and admins can mark it resolved.
  * - Spectator, no open request    → renders nothing.
  */
 export function AdminHelpSection({
@@ -91,7 +90,7 @@ export function AdminHelpSection({
     };
 
     const handleResolve = async () => {
-        if (!matchId || isResolving) return;
+        if (!matchId || isResolving || !(canResolve || localByMe)) return;
         setIsResolving(true);
         setError(null);
         try {
@@ -172,7 +171,7 @@ export function AdminHelpSection({
                     </Text>
                 </View>
             </View>
-            {canResolve && (
+            {(canResolve || localByMe) && (
                 <Pressable
                     onPress={handleResolve}
                     disabled={isResolving}
@@ -183,7 +182,7 @@ export function AdminHelpSection({
                     ) : (
                         <>
                             <Ionicons name="checkmark-circle" size={16} color="#0F172A" />
-                            <Text className="text-xs font-black text-primary-foreground uppercase tracking-wider">{t('adminHelp.markResolved')}</Text>
+                            <Text className="text-xs font-black text-primary-foreground uppercase tracking-wider">{t(localByMe ? 'adminHelp.problemResolved' : 'adminHelp.markResolved')}</Text>
                         </>
                     )}
                 </Pressable>

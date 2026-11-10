@@ -316,6 +316,10 @@
     "tiebreakNote": "Jogos individuais podem empatar, então uma série pode terminar empatada em qualquer formato. No mata-mata sempre há desempate; em liga, grupos e suíço, o resultado fica registrado como empate."
   },
   "adminHelp": {
+    "stillNeedHelpTitle": "Ainda precisas de ajuda de um administrador?",
+    "afterResultMessage": "{{summary}}. Fechar este pedido não confirma nem altera o resultado.",
+    "problemResolved": "Problema resolvido",
+    "stillNeedHelp": "Ainda preciso de ajuda",
     "notifyFailed": "Não foi possível avisar os admins",
     "notifyFailedHint": "Não foi possível avisar os admins. Tente novamente.",
     "resolveFailed": "Não foi possível resolver",
@@ -327,7 +331,7 @@
     "notifyAdmins": "Avisar admins",
     "helpRequested": "Ajuda de admin solicitada",
     "adminView": "Um jogador pediu ajuda aqui. Veja o chat da partida e marque como resolvido quando terminar.",
-    "requesterView": "Os admins foram avisados — eles podem entrar no chat da sua partida.",
+    "requesterView": "Os administradores foram avisados. Se o problema estiver resolvido, podes fechar o teu pedido.",
     "otherView": "Um admin foi chamado para esta partida.",
     "markResolved": "Marcar como resolvido"
   },

@@ -319,6 +319,10 @@
     "tiebreakNote": "Pojedinačne partije mogu da se završe nerešeno, pa serija može da se završi nerešeno u bilo kom formatu. Nokaut mečevi tada uvek idu na majstoricu; u ligi, grupama i švajcarskom sistemu beleži se nerešeno."
   },
   "adminHelp": {
+    "stillNeedHelpTitle": "Da li ti je još potrebna pomoć admina?",
+    "afterResultMessage": "{{summary}}. Zatvaranje ovog zahteva ne potvrđuje niti menja rezultat.",
+    "problemResolved": "Problem je rešen",
+    "stillNeedHelp": "Još mi treba pomoć",
     "notifyFailed": "Nije uspelo obaveštavanje admina",
     "notifyFailedHint": "Admini nisu obavešteni. Pokušaj ponovo.",
     "resolveFailed": "Nije uspelo rešavanje",
@@ -330,7 +334,7 @@
     "notifyAdmins": "Obavesti admine",
     "helpRequested": "Zatražena pomoć admina",
     "adminView": "Neko od igrača traži pomoć ovde. Proveri čet meča i označi kao rešeno kad završiš.",
-    "requesterView": "Admini su obavešteni — mogu da uđu u čet tvog meča.",
+    "requesterView": "Admini su obavešteni. Ako je problem rešen, možeš da zatvoriš svoj zahtev.",
     "otherView": "Admin je pozvan na ovaj meč.",
     "markResolved": "Označi kao rešeno"
   },

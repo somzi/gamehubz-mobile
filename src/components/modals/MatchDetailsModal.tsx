@@ -378,11 +378,11 @@ export function MatchDetailsModal({
     // Clear-schedule state — admin cancels a confirmed kick-off and sends the pair back to the scheduler.
     const [isClearingSchedule, setIsClearingSchedule] = useState(false);
 
-    // Follow-up prompt shown to an admin who just settled a match that still has an open help
-    // request — entering the result is usually the answer to it, so we offer to close it too.
+    // Requesters and organizers can close an open help request independently of the result.
     const [showResolveHelpPrompt, setShowResolveHelpPrompt] = useState(false);
+    const closeMatchAfterHelpPrompt = useRef(true);
     const [isResolvingHelp, setIsResolvingHelp] = useState(false);
-    // What the admin just did, so the prompt opens with an accurate confirmation of it.
+    // What was saved, so the prompt opens with an accurate confirmation of it.
     // Stored without trailing punctuation — the copy below supplies it.
     const [settleSummary, setSettleSummary] = useState(() => t('details.resultSaved'));
 
@@ -814,29 +814,29 @@ export function MatchDetailsModal({
         }
     };
 
-    // Closing move for an admin action that settles the match (report / edit result, double
-    // walkover). When a help request is still open, that request is almost always what the
-    // result answers — so instead of closing straight away we ask whether to mark it resolved
-    // too, saving the admin a second trip through the bracket or the help inbox. Declining is a
-    // valid answer: the score can be in while the dispute behind it is still being sorted out.
-    const finishAfterSettle = (summary: string) => {
-        if (isPrivileged && adminHelpRequested) {
+    // Ask after a successful report, approval or organizer action. A pending proposal stays
+    // visible after answering: closing help neither confirms nor changes the reported score.
+    const finishAfterSettle = (summary: string, closeMatch = true) => {
+        if ((isPrivileged || adminHelpRequestedByMe) && adminHelpRequested) {
+            closeMatchAfterHelpPrompt.current = closeMatch;
             setSettleSummary(summary);
             setShowResolveHelpPrompt(true);
             return;
         }
-        onClose();
+        if (closeMatch) onClose();
     };
 
     // Hide the nested confirm first and close the match modal once it is gone — dismissing a parent
     // Modal while its child is still presented glitches on iOS.
     const promptHandoff = useModalHandoff();
     const closeAfterPrompt = () => {
+        if (isResolvingHelp) return;
         setShowResolveHelpPrompt(false);
-        promptHandoff.after(onClose);
+        if (closeMatchAfterHelpPrompt.current) promptHandoff.after(onClose);
     };
 
     const confirmResolveHelp = async () => {
+        if (isResolvingHelp || !(isPrivileged || adminHelpRequestedByMe)) return;
         if (!matchId) {
             closeAfterPrompt();
             return;
@@ -851,6 +851,7 @@ export function MatchDetailsModal({
                 throw new Error(text || t('details.resolveHelpFailed'));
             }
             if (onMatchUpdate) onMatchUpdate();
+            await fetchMatchDetails();
             closeAfterPrompt();
         } catch (err: any) {
             console.error('Resolve admin help error:', err);
@@ -967,6 +968,7 @@ export function MatchDetailsModal({
                 await fetchMatchDetails();
                 // The tiebreak it now waits for is a series the panel did not list yet.
                 void verification.refresh();
+                if (!awaitingTiebreak) finishAfterSettle(t('details.resultSaved'), false);
             } else {
                 finishAfterSettle(isEditMode ? t('details.resultUpdated') : t('details.resultSaved'));
             }
@@ -1441,13 +1443,13 @@ export function MatchDetailsModal({
 
     const adminHelpRequested = !!matchDetails?.adminHelpRequested;
     // Chat & admin-help visibility:
-    //  - tournament completed → nobody sees the chat tab (not even admins)
+    //  - an open help request keeps chat available even after the tournament ends
     //  - participants see it for their own matches
     //  - privileged users (hub owner/admin) can read the chat at any time while the tournament runs
     //    (not only when a help request is open) — they moderate / step in whenever needed
     //  - spectators tapping a bracket match keep the read-only match view
     const isTournamentCompleted = Number(tournamentStatus) === 4;
-    const showChatTab = !isTournamentCompleted && (isParticipant || isPrivileged);
+    const showChatTab = (!isTournamentCompleted || adminHelpRequested) && (isParticipant || isPrivileged);
     // Matchup form is for the two players only — spectators and organizers don't get the tab.
     // It also needs both sides known; the left side is always "you".
     const showInsightsTab = isParticipant && !!effectiveHome?.userId && !!effectiveAway?.userId
@@ -1498,8 +1500,9 @@ export function MatchDetailsModal({
     // again (a refetch that settles the match). Leaving it selected would render nothing.
     useEffect(() => {
         if ((activeTab === 'schedule' && !showScheduleTab)
+            || (activeTab === 'chat' && !showChatTab)
             || (activeTab === 'insights' && !showInsightsTab)) setActiveTab('match');
-    }, [activeTab, showScheduleTab, showInsightsTab]);
+    }, [activeTab, showScheduleTab, showInsightsTab, showChatTab]);
 
     // What the other side does reaches this window without this user touching anything: a result
     // reported and waiting to be confirmed, this user's own report confirmed or rejected, the
@@ -1507,15 +1510,13 @@ export function MatchDetailsModal({
     // the opponent reported, and the player still on this screen had nothing to confirm. Quiet, so
     // a half-typed score survives it; only while a result can still arrive.
     useLiveMatchRefresh(
-        visible && !!matchId && (effectiveStatus === 'scheduled' || effectiveStatus === 'ready_phase'),
+        visible && !!matchId && (effectiveStatus === 'scheduled' || effectiveStatus === 'ready_phase' || adminHelpRequested),
         () => { void fetchMatchDetails(true); },
     );
 
     const hasLiveStream = streams.some(s => s.status === MatchStreamStatus.Live);
-    // Completed matches keep the conversation visible but block new messages. A no-show stays
-    // writable: it's the state players contest ("I was there, they weren't") and the admin can
-    // still reopen it, so the chat has to stay usable.
-    const isChatReadOnly = effectiveStatus === 'completed' && !isNoShow;
+    // Open help keeps completed matches writable. No-shows retain their existing writable chat.
+    const isChatReadOnly = effectiveStatus === 'completed' && !isNoShow && !adminHelpRequested;
     const adminHelpRequestedByMe = !!user?.id &&
         matchDetails?.adminHelpRequestedByUserId?.toLowerCase() === user.id.toLowerCase();
 
@@ -2598,7 +2599,7 @@ export function MatchDetailsModal({
                         </View>
                     )}
 
-                    {/* Admin-help escalation — request (participants) / resolve (admins) */}
+                    {/* Admin-help escalation — resolve by its requester or an organizer. */}
                     {(isParticipant || isPrivileged) && matchDetails && (
                         <View className="mx-5 mt-2 mb-6">
                             <AdminHelpSection
@@ -2643,16 +2644,18 @@ export function MatchDetailsModal({
                 )}
             </View>
 
-            {/* Admin just settled a match with an open help request — offer to close it in one go. */}
+            {/* Result saved; offer a separate, optional resolution of the help request. */}
             <ConfirmationModal
                 visible={showResolveHelpPrompt}
                 onDismiss={promptHandoff.onDismiss}
                 onClose={closeAfterPrompt}
                 onConfirm={confirmResolveHelp}
-                title={t('details.closeHelpTitle')}
-                message={t('details.closeHelpMessage', { summary: settleSummary, name: adminHelpRequesterName || t('details.aPlayer') })}
-                confirmText={t('details.markResolved')}
-                cancelText={t('details.keepItOpen')}
+                title={t(adminHelpRequestedByMe ? 'adminHelp.stillNeedHelpTitle' : 'details.closeHelpTitle')}
+                message={adminHelpRequestedByMe
+                    ? t('adminHelp.afterResultMessage', { summary: settleSummary })
+                    : t('details.closeHelpMessage', { summary: settleSummary, name: adminHelpRequesterName || t('details.aPlayer') })}
+                confirmText={t(adminHelpRequestedByMe ? 'adminHelp.problemResolved' : 'details.markResolved')}
+                cancelText={t(adminHelpRequestedByMe ? 'adminHelp.stillNeedHelp' : 'details.keepItOpen')}
                 isDestructive={false}
                 isLoading={isResolvingHelp}
                 stacked

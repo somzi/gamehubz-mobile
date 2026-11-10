@@ -224,6 +224,13 @@ function MatchScheduleCardBase({
     const [previewItem, setPreviewItem] = useState<EvidenceItem | null>(null);
     const [adminHelpRequested, setAdminHelpRequested] = useState(false);
     const [adminHelpRequestedByUserId, setAdminHelpRequestedByUserId] = useState<string | null>(null);
+    const adminHelpRequestedByMe = !!user?.id && adminHelpRequestedByUserId?.toLowerCase() === user.id.toLowerCase();
+    const canManageHelp = !!user?.id && !!hubOwnerUserId && hubOwnerUserId.toLowerCase() === user.id.toLowerCase();
+    const [showResolveHelpPrompt, setShowResolveHelpPrompt] = useState(false);
+    const [isResolvingHelp, setIsResolvingHelp] = useState(false);
+    const [settleSummary, setSettleSummary] = useState('');
+    const closeMatchAfterHelpPrompt = useRef(true);
+    useEffect(() => { if (!modalVisible) setShowResolveHelpPrompt(false); }, [modalVisible]);
     const [isApproving, setIsApproving] = useState(false);
     const [isRejecting, setIsRejecting] = useState(false);
     const [isEditingProposal, setIsEditingProposal] = useState(false);
@@ -658,6 +665,44 @@ function MatchScheduleCardBase({
         return null;
     }, force);
 
+    const finishAfterSettle = (summary: string, closeMatch = true) => {
+        if (adminHelpRequested && (adminHelpRequestedByMe || canManageHelp)) {
+            closeMatchAfterHelpPrompt.current = closeMatch;
+            setSettleSummary(summary);
+            setShowResolveHelpPrompt(true);
+            return;
+        }
+        if (closeMatch) setModalVisible(false);
+        if (onMatchUpdate) onMatchUpdate(tournamentId);
+    };
+
+    const closeAfterHelpPrompt = () => {
+        if (isResolvingHelp) return;
+        setShowResolveHelpPrompt(false);
+        if (closeMatchAfterHelpPrompt.current) setModalVisible(false);
+        // Refreshing the list sooner can remove this completed card and its open prompt.
+        if (onMatchUpdate) onMatchUpdate(tournamentId);
+    };
+
+    const confirmResolveHelp = async () => {
+        if (isResolvingHelp || !(adminHelpRequestedByMe || canManageHelp)) return;
+        setIsResolvingHelp(true);
+        try {
+            const response = await authenticatedFetch(ENDPOINTS.RESOLVE_MATCH_ADMIN_HELP(matchId), { method: 'POST' });
+            if (!response.ok) throw new Error(t('adminHelp.resolveFailed'));
+            setAdminHelpRequested(false);
+            setAdminHelpRequestedByUserId(null);
+            refreshBadges();
+            closeAfterHelpPrompt();
+        } catch (err) {
+            setShowResolveHelpPrompt(false);
+            await fetchDbHomeUserId(true);
+            setError(t('details.helpNotClosed', { summary: settleSummary }));
+        } finally {
+            setIsResolvingHelp(false);
+        }
+    };
+
     const handleApproveProposal = async () => {
         if (!matchId) return;
         setIsApproving(true);
@@ -673,11 +718,11 @@ function MatchScheduleCardBase({
                 void fetchDbHomeUserId(true);
                 throw new Error(text || t('card.approveFailed'));
             }
-            setModalVisible(false);
+            await fetchDbHomeUserId(true);
+            finishAfterSettle(t('details.resultApproved'));
             // The consumed proposal drops both this user's "result to confirm" badge and the
             // organizer pill cascade — refresh eagerly instead of relying on the SignalR push.
             refreshBadges();
-            if (onMatchUpdate) onMatchUpdate(tournamentId);
         } catch (err: any) {
             console.error('[MatchScheduleCard] Approve error:', err);
             setError(err.message || t('card.approveError'));
@@ -757,7 +802,7 @@ function MatchScheduleCardBase({
     // the opponent reported, and the player still in this sheet had nothing to confirm. Only while
     // a result can still arrive; the read leaves the calendar and whatever is being typed alone.
     useLiveMatchRefresh(
-        modalVisible && currentStatus !== 'completed',
+        modalVisible && (currentStatus !== 'completed' || adminHelpRequested),
         () => { void fetchDbHomeUserId(); },
     );
 
@@ -1033,10 +1078,6 @@ function MatchScheduleCardBase({
             // Same action as in MatchDetailsModal, so it has to feel the same from here.
             hapticSuccess();
 
-            if (onMatchUpdate) {
-                onMatchUpdate(tournamentId);
-            }
-
             // Two cases keep the modal open and refetch instead of closing:
             //  - approval mode, where the submission is a proposal and the proposer should see the
             //    "Awaiting approval" state rather than being bounced back;
@@ -1052,8 +1093,11 @@ function MatchScheduleCardBase({
                 // The parked match now waits for a tiebreak the panel did not list yet — without
                 // this its games had nothing to verify until the sheet was opened again.
                 void verification.refresh();
+                if (!awaitingTiebreak) finishAfterSettle(t('details.resultSaved'), false);
+                else if (onMatchUpdate) onMatchUpdate(tournamentId);
             } else {
-                setModalVisible(false);
+                await fetchDbHomeUserId(true);
+                finishAfterSettle(t('details.resultSaved'));
             }
         } catch (err: any) {
             console.error('[MatchScheduleCard] Report result error:', err);
@@ -1334,6 +1378,10 @@ function MatchScheduleCardBase({
                 visible={modalVisible}
                 onDismiss={sheetHandoff.onDismiss}
                 onRequestClose={() => {
+                    if (showResolveHelpPrompt) {
+                        closeAfterHelpPrompt();
+                        return;
+                    }
                     // The evidence preview, the Verify Result sheet and the confirmation are overlays
                     // inside this window, not Modals of their own, so Android's back key arrives
                     // here — it has to dismiss them rather than the whole match sheet underneath.
@@ -2144,16 +2192,19 @@ function MatchScheduleCardBase({
                                             </View>
                                         )}
 
-                                        {/* Admin-help escalation — the card is always the player's own match */}
-                                        {currentStatus !== 'completed' && (
+                                        {error && currentStatus === 'completed' && (
+                                            <Text className="text-destructive text-sm text-center font-bold mt-4">{error}</Text>
+                                        )}
+                                        {/* Keep unresolved help actionable after the result is recorded. */}
+                                        {(currentStatus !== 'completed' || adminHelpRequested) && (
                                             <View className="mt-5 mb-4">
                                                 <AdminHelpSection
                                                     matchId={matchId}
                                                     requested={adminHelpRequested}
-                                                    requestedByMe={!!user?.id && adminHelpRequestedByUserId?.toLowerCase() === user.id.toLowerCase()}
+                                                    requestedByMe={adminHelpRequestedByMe}
                                                     isParticipant={true}
-                                                    canResolve={!!user?.id && !!hubOwnerUserId && hubOwnerUserId.toLowerCase() === user.id.toLowerCase()}
-                                                    onChanged={() => { fetchDbHomeUserId(true); refreshBadges(); }}
+                                                    canResolve={canManageHelp}
+                                                    onChanged={() => { setError(null); fetchDbHomeUserId(true); refreshBadges(); }}
                                                 />
                                             </View>
                                         )}
@@ -2186,7 +2237,7 @@ function MatchScheduleCardBase({
                                         active={modalVisible && activeModalTab === 'chat'}
                                         participantIds={[dbHomeUserId, dbAwayUserId]}
                                         avatarsByUserId={{ [opponentUserId?.toLowerCase() ?? '']: opponentAvatarUrl ?? undefined }}
-                                        readOnly={currentStatus === 'completed'}
+                                        readOnly={currentStatus === 'completed' && !adminHelpRequested}
                                         // Only a match still waiting for a time can be locked; the
                                         // server answers whether this player's side has set hours.
                                         requireAvailability={currentStatus === 'pending_availability' ? requireAvailabilityForChat : false}
@@ -2199,6 +2250,22 @@ function MatchScheduleCardBase({
                         </View>
                     </View>
                 </View>
+
+                <ConfirmationModal
+                    overlay
+                    stacked
+                    isDestructive={false}
+                    visible={showResolveHelpPrompt}
+                    onClose={closeAfterHelpPrompt}
+                    onConfirm={confirmResolveHelp}
+                    title={t(adminHelpRequestedByMe ? 'adminHelp.stillNeedHelpTitle' : 'details.closeHelpTitle')}
+                    message={adminHelpRequestedByMe
+                        ? t('adminHelp.afterResultMessage', { summary: settleSummary })
+                        : t('details.closeHelpMessage', { summary: settleSummary, name: t('details.aPlayer') })}
+                    confirmText={t(adminHelpRequestedByMe ? 'adminHelp.problemResolved' : 'details.markResolved')}
+                    cancelText={t(adminHelpRequestedByMe ? 'adminHelp.stillNeedHelp' : 'details.keepItOpen')}
+                    isLoading={isResolvingHelp}
+                />
 
                 {/* Overlay, not a nested Modal: this keeps the sheet and its confirmation in one
                     Android window, so closing them cannot strand a window over the screen. Sibling

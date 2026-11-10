@@ -316,6 +316,10 @@
     "tiebreakNote": "Individual games may be drawn, so a series can end level at any format. Knockout matches always go to a tiebreak; league, group and Swiss matches record it as a draw."
   },
   "adminHelp": {
+    "stillNeedHelpTitle": "Do you still need admin help?",
+    "afterResultMessage": "{{summary}}. Closing this help request does not confirm or change the result.",
+    "problemResolved": "Problem resolved",
+    "stillNeedHelp": "I still need help",
     "notifyFailed": "Failed to notify admins",
     "notifyFailedHint": "Could not notify the admins. Please try again.",
     "resolveFailed": "Failed to resolve",
@@ -327,7 +331,7 @@
     "notifyAdmins": "Notify Admins",
     "helpRequested": "Admin Help Requested",
     "adminView": "A player asked for help here. Check the match chat and mark it resolved when done.",
-    "requesterView": "Admins have been notified — they can join your match chat.",
+    "requesterView": "Admins have been notified. If the problem is solved, you can close your request.",
     "otherView": "An admin has been called to this match.",
     "markResolved": "Mark Resolved"
   },

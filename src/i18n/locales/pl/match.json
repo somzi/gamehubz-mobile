@@ -322,6 +322,10 @@
     "tiebreakNote": "Pojedyncze gry mogą kończyć się remisem, więc seria w każdym formacie może zakończyć się wynikiem remisowym. W fazie pucharowej zawsze gra się wtedy dogrywkę; w lidze, grupach i systemie szwajcarskim zapisuje się remis."
   },
   "adminHelp": {
+    "stillNeedHelpTitle": "Czy nadal potrzebujesz pomocy administratora?",
+    "afterResultMessage": "{{summary}}. Zamknięcie tego zgłoszenia nie zatwierdza ani nie zmienia wyniku.",
+    "problemResolved": "Problem rozwiązany",
+    "stillNeedHelp": "Nadal potrzebuję pomocy",
     "notifyFailed": "Nie udało się powiadomić adminów",
     "notifyFailedHint": "Nie udało się powiadomić adminów. Spróbuj ponownie.",
     "resolveFailed": "Nie udało się zamknąć",
@@ -333,7 +337,7 @@
     "notifyAdmins": "Powiadom adminów",
     "helpRequested": "Wezwano admina",
     "adminView": "Ktoś z graczy prosi tu o pomoc. Sprawdź czat meczu i oznacz prośbę jako rozwiązaną, gdy skończysz.",
-    "requesterView": "Admini dostali powiadomienie — mogą dołączyć do czatu Twojego meczu.",
+    "requesterView": "Administratorzy zostali powiadomieni. Jeśli problem został rozwiązany, możesz zamknąć swoje zgłoszenie.",
     "otherView": "Do tego meczu wezwano admina.",
     "markResolved": "Oznacz jako rozwiązane"
   },

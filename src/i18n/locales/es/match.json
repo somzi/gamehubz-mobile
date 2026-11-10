@@ -316,6 +316,10 @@
     "tiebreakNote": "Los partidos individuales pueden empatar, así que una serie puede terminar igualada en cualquier formato. En la eliminatoria siempre se juega un desempate; en liga, grupos y sistema suizo se registra como empate."
   },
   "adminHelp": {
+    "stillNeedHelpTitle": "¿Todavía necesitas ayuda del administrador?",
+    "afterResultMessage": "{{summary}}. Cerrar esta solicitud no confirma ni cambia el resultado.",
+    "problemResolved": "Problema resuelto",
+    "stillNeedHelp": "Aún necesito ayuda",
     "notifyFailed": "No se pudo avisar a los administradores",
     "notifyFailedHint": "No se pudo avisar a los administradores. Inténtalo de nuevo.",
     "resolveFailed": "No se pudo resolver",
@@ -327,7 +331,7 @@
     "notifyAdmins": "Avisar a los administradores",
     "helpRequested": "Ayuda solicitada",
     "adminView": "Un jugador pidió ayuda aquí. Revisa el chat del partido y márcalo como resuelto cuando termines.",
-    "requesterView": "Se avisó a los administradores — pueden entrar al chat de tu partido.",
+    "requesterView": "Se ha avisado a los administradores. Si el problema está resuelto, puedes cerrar tu solicitud.",
     "otherView": "Se ha llamado a un administrador a este partido.",
     "markResolved": "Marcar como resuelta"
   },
