@@ -2516,6 +2516,11 @@ export default function TournamentDetailsScreen() {
             ? { direct: groupQualifiers, playInEnd: groupQualifiers }
             : undefined;
 
+        // A league has one winner: highlight only its leader, not the legacy top two.
+        const standingsZones = stageType === 2
+            ? { direct: 1, playInEnd: 1 }
+            : swissZones ?? groupZones;
+
         // Total Swiss rounds for the "Round X of Y" header — mirrors backend GetSwissTotalRounds:
         // configured value (clamped to the no-rematch maximum) or ceil(log2(N)). N comes from the
         // Swiss group's standings (the exact participant count); maxPlayers is only a last-resort
@@ -2556,7 +2561,7 @@ export default function TournamentDetailsScreen() {
                 .filter((r: any) => r.matches.length > 0)
             : stageRounds;
 
-        return { currentStage, stageType, isLosersBracket, swissZones, groupZones, swissTotalRounds, stageRounds, thirdPlaceMatch, grandFinalMatch, grandFinalResetMatch, bracketRounds };
+        return { currentStage, stageType, isLosersBracket, standingsZones, swissTotalRounds, stageRounds, thirdPlaceMatch, grandFinalMatch, grandFinalResetMatch, bracketRounds };
     }, [stages, selectedStageIndex, tournament]);
 
     // Badge pushes also render this screen. Count phase progress only when bracket data changes.
@@ -2656,7 +2661,7 @@ export default function TournamentDetailsScreen() {
         }
 
         if (!stageDerivation) return null;
-        const { currentStage, stageType, isLosersBracket, swissZones, groupZones, swissTotalRounds, stageRounds, thirdPlaceMatch, grandFinalMatch, grandFinalResetMatch, bracketRounds } = stageDerivation;
+        const { currentStage, stageType, isLosersBracket, standingsZones, swissTotalRounds, stageRounds, thirdPlaceMatch, grandFinalMatch, grandFinalResetMatch, bracketRounds } = stageDerivation;
 
         // A match outside the tree (grand final, reset, third place), full width under its heading.
         const renderStandaloneMatch = (match: any) => (
@@ -2896,7 +2901,7 @@ export default function TournamentDetailsScreen() {
                                             isAdmin={canManage}
                                             onEditDeadline={handleEditDeadline}
                                             tournamentStatus={tournament?.status}
-                                            qualificationZones={swissZones ?? groupZones}
+                                            qualificationZones={standingsZones}
                                             totalRounds={swissTotalRounds}
                                             isTeamTournament={tournament?.isTeamTournament}
                                         />
