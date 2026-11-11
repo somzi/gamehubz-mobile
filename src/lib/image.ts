@@ -1,10 +1,34 @@
 import i18n from '../i18n';
 /**
+ * The only widths the app ever asks Cloudinary for.
+ *
+ * Every distinct width is its own derived image: generated once (billed as a transformation),
+ * stored, and cached separately on the CDN and on the phone. Callers used to pass whatever their
+ * box measured ×2 — 48, 56, 64, 76, 80, 84, 100, 112, 136, 144, 160… — so one avatar was generated
+ * and downloaded again for nearly every screen it appeared on. Snapping to a short ladder means a
+ * picture is fetched once per step and then reused everywhere that step fits.
+ *
+ * Always snapped UP, so nothing is ever drawn from a smaller image than it asked for. 80 / 160 /
+ * 400 are the sizes the list avatar, the large avatar and the evidence thumbnail already used, so
+ * those keep the exact URLs (and cached files) they had. 800 is the stored original's cap.
+ */
+const CLOUDINARY_WIDTHS = [80, 160, 400, 800] as const;
+
+export const snapCloudinaryWidth = (width: number): number => {
+    for (const step of CLOUDINARY_WIDTHS) {
+        if (width <= step) return step;
+    }
+    // Wider than the ladder, or not a usable number: the largest step is the safe answer.
+    return CLOUDINARY_WIDTHS[CLOUDINARY_WIDTHS.length - 1];
+};
+
+/**
  * Optimizes a Cloudinary URL by injecting transformation parameters.
  * If the URL is not a Cloudinary image, it returns the original URL.
- * 
+ *
  * @param url The original image URL
- * @param width Optional width for scaling (default: 400)
+ * @param width Width the image is drawn at, in pixels (default: 400). Snapped up to the next
+ *              step of the ladder above — pass what you need, not a step.
  * @returns Optimized URL string
  */
 export const getOptimizedCloudinaryUrl = (url: string | undefined, width: number = 400): string => {
@@ -12,8 +36,10 @@ export const getOptimizedCloudinaryUrl = (url: string | undefined, width: number
 
     // Check if it's a Cloudinary URL
     if (url.includes('cloudinary.com') && url.includes('/image/upload/')) {
-        // Transformation string: width, limit fit, auto quality, auto format
-        const transformation = `w_${width},c_limit,q_auto,f_auto`;
+        // Transformation string: width, limit fit, auto quality, auto format.
+        // Kept byte-identical to the server's CloudinaryUrl.Resized, so a size both ask for is
+        // one derived image rather than two.
+        const transformation = `w_${snapCloudinaryWidth(width)},c_limit,q_auto,f_auto`;
 
         // Inject transformation after '/upload/'
         return url.replace('/image/upload/', `/image/upload/${transformation}/`);

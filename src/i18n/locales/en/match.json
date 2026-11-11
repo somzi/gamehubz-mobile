@@ -65,6 +65,7 @@
     "nobodyPlayed": "Nobody played — no points for either side",
     "winner": "Winner",
     "noEvidenceAttached": "No Evidence Attached",
+    "evidenceExpired": "Evidence removed after the retention period",
     "enterResult": "Enter Result",
     "editResult": "Edit Result",
     "undoNoShow": "Undo No-Show",

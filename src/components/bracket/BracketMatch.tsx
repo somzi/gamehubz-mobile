@@ -69,12 +69,15 @@ export function teamProgressFrom(match: any): TeamProgress | null {
  * Whether a match payload says its result stands on nothing: no screenshot, no clip, no
  * verification recording. Unknown reads as "not missing" — team ties never carry their games'
  * evidence and older backends send no list — and so does a ready-check forfeit (one side turned
- * up, nobody played). Only while the tournament runs: clips are purged a few days after it ends,
- * which would flag every result that was proven by video alone.
+ * up, nobody played). Only while the tournament runs: everything is purged a few days after it
+ * ends, which would flag every result. Evidence is also retired while a long tournament is still
+ * going (a clip a week after its match, a screenshot at thirty days); the server marks those
+ * matches `evidenceExpired`, and a result that was proven at the time is not flagged afterwards.
  */
 export function missingEvidenceFrom(match: any, tournamentStatus?: number): boolean {
     if (Number(tournamentStatus) !== 3) return false;
     if (match?.teamMatchId ?? match?.TeamMatchId) return false;
+    if (match?.evidenceExpired ?? match?.EvidenceExpired) return false;
 
     const homeIn = !!(match?.homeCheckedInOn ?? match?.HomeCheckedInOn);
     const awayIn = !!(match?.awayCheckedInOn ?? match?.AwayCheckedInOn);

@@ -65,6 +65,7 @@
     "nobodyPlayed": "Nadie jugó — sin puntos para ninguna de las partes",
     "winner": "Ganador",
     "noEvidenceAttached": "Sin evidencia adjunta",
+    "evidenceExpired": "La evidencia se eliminó al vencer el plazo de conservación",
     "enterResult": "Ingresar resultado",
     "editResult": "Editar resultado",
     "undoNoShow": "Deshacer",

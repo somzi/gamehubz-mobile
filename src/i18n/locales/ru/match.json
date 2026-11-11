@@ -232,6 +232,7 @@
     "markResolved": "Отметить решённым",
     "noDetailsAvailable": "Подробностей нет",
     "noEvidenceAttached": "Доказательства не прикреплены",
+    "evidenceExpired": "Доказательства удалены по истечении срока хранения",
     "noPhotosSelected": "Файлы не выбраны",
     "noShowHeading": "Неявка",
     "nobodyPlayed": "Никто не сыграл — очков не получает никто",

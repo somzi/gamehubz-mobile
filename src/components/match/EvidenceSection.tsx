@@ -13,6 +13,11 @@ interface EvidenceSectionProps {
     pendingCount?: number;
     /** Opens the picker. Omit for viewers who can't attach anything — the row then only expands. */
     onAdd?: () => void;
+    /**
+     * The match had evidence and the server has since removed it (it is only kept for a while).
+     * Changes what the empty read-only row says: "removed", not "none was attached".
+     */
+    expired?: boolean;
     /** Controlled so the host can pop the section open right after a pick. */
     open: boolean;
     onToggle: (next: boolean) => void;
@@ -36,6 +41,7 @@ export function EvidenceSection({
     uploadedCount = 0,
     pendingCount = 0,
     onAdd,
+    expired = false,
     open,
     onToggle,
     children,
@@ -52,7 +58,7 @@ export function EvidenceSection({
         : uploadedCount > 0
             ? t('evidence.attached', { count: uploadedCount })
             : isEmptyReadOnly
-                ? t('details.noEvidenceAttached')
+                ? (expired ? t('details.evidenceExpired') : t('details.noEvidenceAttached'))
                 : t('evidence.addScreenshots');
 
     const onRowPress = () => {

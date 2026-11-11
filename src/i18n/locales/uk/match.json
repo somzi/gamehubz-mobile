@@ -232,6 +232,7 @@
     "markResolved": "Позначити вирішеним",
     "noDetailsAvailable": "Подробиць немає",
     "noEvidenceAttached": "Докази не додано",
+    "evidenceExpired": "Докази видалено після завершення терміну зберігання",
     "noPhotosSelected": "Файли не вибрано",
     "noShowHeading": "Неявка",
     "nobodyPlayed": "Матч не зіграно — очок не отримує жодна сторона",

@@ -68,6 +68,7 @@
     "nobodyPlayed": "Niko nije igrao — bez bodova za obe strane",
     "winner": "Pobednik",
     "noEvidenceAttached": "Nema priloženih dokaza",
+    "evidenceExpired": "Dokazi su uklonjeni nakon isteka roka čuvanja",
     "enterResult": "Unesi rezultat",
     "editResult": "Izmeni rezultat",
     "undoNoShow": "Poništi nedolazak",

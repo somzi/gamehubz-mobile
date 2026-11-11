@@ -71,6 +71,7 @@
     "nobodyPlayed": "Nikt nie zagrał — bez punktów dla obu stron",
     "winner": "Zwycięzca",
     "noEvidenceAttached": "Brak załączonych dowodów",
+    "evidenceExpired": "Dowody usunięto po upływie okresu przechowywania",
     "enterResult": "Wpisz wynik",
     "editResult": "Edytuj wynik",
     "undoNoShow": "Cofnij nieobecność",

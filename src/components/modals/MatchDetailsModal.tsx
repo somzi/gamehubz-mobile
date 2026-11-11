@@ -97,6 +97,8 @@ export interface MatchResultDetailDto {
     evidences: string[];
     /** Typed evidence. Absent on an older API, in which case `evidences` is read as images. */
     evidenceItems?: EvidenceItem[];
+    /** The match had evidence and the server has since removed it (retention). */
+    evidenceExpired?: boolean;
     hubOwnerId?: string;
     scheduledTime?: string;
     homeUserAvatarUrl?: string;
@@ -515,6 +517,7 @@ export function MatchDetailsModal({
                 sub?.evidenceItems || sub?.EvidenceItems,
                 sub?.evidences || sub?.Evidences,
             ),
+            evidenceExpired: !!(sub?.evidenceExpired ?? sub?.EvidenceExpired),
             // The individual game carries its own agreed time; the tie has none of its own.
             scheduledTime: sub?.scheduledStartTime || sub?.ScheduledStartTime
                 || data.scheduledTime || data.ScheduledTime,
@@ -629,6 +632,7 @@ export function MatchDetailsModal({
                             data.evidenceItems || data.EvidenceItems,
                             data.evidences || data.Evidences,
                         ),
+                        evidenceExpired: !!(data.evidenceExpired ?? data.EvidenceExpired),
                         scheduledTime: data.scheduledTime || data.ScheduledTime,
                         homeUserAvatarUrl: formatAvatarUrl(data.homeUserAvatarUrl || data.HomeUserAvatarUrl),
                         awayUserAvatarUrl: formatAvatarUrl(data.awayUserAvatarUrl || data.AwayUserAvatarUrl),
@@ -1613,6 +1617,7 @@ export function MatchDetailsModal({
                 <EvidenceSection
                     className="mx-5 mb-5"
                     uploadedCount={matchDetails.evidenceItems?.length ?? 0}
+                    expired={matchDetails.evidenceExpired}
                     open={isEvidenceOpen}
                     onToggle={setIsEvidenceOpen}
                 >
