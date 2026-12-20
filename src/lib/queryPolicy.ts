@@ -1,5 +1,27 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 
+// Legacy responses lack match IDs. Never merge separate games by score, opponent or time.
+export function uniqueProfileRows(pages: any[][], kind: 'matches' | 'tournaments') {
+    const seen = new Set<string>();
+    return pages.flat().filter(row => {
+        const id = kind === 'matches' ? row.matchId ?? row.MatchId : row.id ?? row.Id;
+        if (!id) return true;
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+    });
+}
+
+// A result can change both players' stats and the last page of an already open profile.
+export async function invalidateMatchViews(client: QueryClient) {
+    const keys = ['home-matches', 'player-stats', 'player-profile', 'profile-matches', 'profile-tournaments'];
+    await Promise.all(keys.map(async name => {
+        const queryKey = [name];
+        await client.cancelQueries({ queryKey });
+        await client.invalidateQueries({ queryKey });
+    }));
+}
+
 export const DETAIL_STALE_MS = 30_000;
 export const LIST_STALE_MS = 120_000;
 

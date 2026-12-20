@@ -167,6 +167,7 @@
   "status": {
     "live": "Uživo",
     "upcoming": "Predstojeći",
+    "cancelled": "Otkazan",
     "completed": "Završen",
     "scheduled": "Zakazan"
   },

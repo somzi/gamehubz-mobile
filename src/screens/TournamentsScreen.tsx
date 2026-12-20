@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { getTournamentStatus } from '../lib/tournamentStatus';
 import React, { useState, useCallback, useMemo } from 'react';
 import { View, Text, FlatList, ActivityIndicator, RefreshControl, Pressable } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -145,20 +146,6 @@ export default function TournamentsScreen() {
             case TournamentRegion.Oceania: return tAuth('region.oceania');
             case TournamentRegion.Global:
             default: return t('details.regionGlobal');
-        }
-    };
-
-    // A tournament the feed returns as Draft (0) with an opening time is one waiting for its
-    // scheduled registration — the card then shows that time instead of the start date.
-    const getTournamentStatus = (
-        status: number,
-        opensAt?: string | null,
-    ): 'live' | 'upcoming' | 'completed' | 'scheduled' => {
-        switch (status) {
-            case 3: return 'live';
-            case 4: return 'completed';
-            case 0: return opensAt ? 'scheduled' : 'upcoming';
-            default: return 'upcoming';
         }
     };
 

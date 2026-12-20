@@ -262,6 +262,7 @@
     "statusUpcoming": "Predstojeći",
     "statusRegClosed": "Prijave zatvorene",
     "statusLive": "Uživo",
+    "statusCancelled": "Otkazan",
     "statusCompleted": "Završen",
     "statusIdle": "NEAKTIVAN",
     "progress": "Napredak",

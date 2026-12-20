@@ -20,7 +20,7 @@ interface TournamentCardProps {
      * then reads the date as that opening moment rather than the start date — for a tournament you
      * cannot join yet, when sign-ups open is the only date that matters.
      */
-    status: 'live' | 'upcoming' | 'completed' | 'scheduled';
+    status: 'live' | 'upcoming' | 'completed' | 'scheduled' | 'cancelled';
     /** The same date, already formatted — shown when `dateIso` is missing or unreadable. */
     date: string;
     /** Start (or, for 'scheduled', registration opening) as an ISO string, for a readable date. */
@@ -47,6 +47,7 @@ const STATUS_THEME: Record<TournamentCardProps['status'], { main: string; text: 
     live: { main: '#EF4444', text: '#FCA5A5' },
     upcoming: { main: '#60A5FA', text: '#93C5FD' },
     scheduled: { main: '#818CF8', text: '#C7D2FE' },
+    cancelled: { main: '#94A3B8', text: '#CBD5E1' },
     completed: { main: '#10B981', text: '#6EE7B7' },
 };
 

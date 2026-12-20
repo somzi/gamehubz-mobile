@@ -156,6 +156,7 @@
     "startDateLabel": "Дата старта",
     "startTournamentMessage": "Расписание ({{format}}) создаётся случайной жеребьёвкой.\n\nВсе зарегистрированные получат уведомление, и турнир стартует.",
     "startTournamentTitle": "Запустить турнир?",
+    "statusCancelled": "Отменён",
     "statusCompleted": "Завершён",
     "statusIdle": "ОЖИДАНИЕ",
     "statusLive": "Идёт",

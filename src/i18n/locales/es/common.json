@@ -166,6 +166,7 @@
   "status": {
     "live": "En vivo",
     "upcoming": "Próximamente",
+    "cancelled": "Cancelado",
     "completed": "Finalizado",
     "scheduled": "Programado"
   },

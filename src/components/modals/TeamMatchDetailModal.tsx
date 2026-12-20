@@ -43,6 +43,7 @@ interface TeamMatchDetailModalProps {
     tournamentId?: string;
     hubOwnerId?: string;
     canManage?: boolean;
+    readOnly?: boolean;
     currentUserId?: string;
     onMatchUpdate?: () => void;
     /**
@@ -281,6 +282,7 @@ export function TeamMatchDetailModal({
     tournamentId,
     hubOwnerId,
     canManage = false,
+    readOnly: archived = false,
     currentUserId,
     onMatchUpdate,
     onOpenSubMatch,
@@ -303,6 +305,7 @@ export function TeamMatchDetailModal({
     const { t: tCommon } = useTranslation('common');
 
     const [data, setData] = useState<TeamMatchDetailsDto | null>(null);
+    const readOnly = archived || Number(data?.tournamentStatus) === 5;
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -349,6 +352,7 @@ export function TeamMatchDetailModal({
 
             const normalized: TeamMatchDetailsDto = {
                 teamMatchId: raw.teamMatchId || raw.TeamMatchId || '',
+                tournamentStatus: raw.tournamentStatus ?? raw.TournamentStatus,
                 status: raw.status ?? raw.Status ?? 'Pending',
                 winnerTeamParticipantId: raw.winnerTeamParticipantId || raw.WinnerTeamParticipantId || null,
                 homeTeamParticipantId: raw.homeTeamParticipantId || raw.HomeTeamParticipantId || null,
@@ -503,7 +507,7 @@ export function TeamMatchDetailModal({
 
     // Tie-break polling
     useEffect(() => {
-        if (!visible || !data?.teamMatchId || data.status !== 'TieBreakRequired') {
+        if (!visible || readOnly || !data?.teamMatchId || data.status !== 'TieBreakRequired') {
             if (pollRef.current) clearInterval(pollRef.current);
             return;
         }
@@ -534,7 +538,7 @@ export function TeamMatchDetailModal({
             active = false;
             if (pollRef.current) clearInterval(pollRef.current);
         };
-    }, [visible, data?.teamMatchId, data?.status, fetchData]);
+    }, [visible, readOnly, data?.teamMatchId, data?.status, fetchData]);
 
     // Also refresh on app focus
     useEffect(() => {
@@ -1002,7 +1006,7 @@ export function TeamMatchDetailModal({
                                             </View>
                                         </View>
 
-                                        {(isCaptainOfEitherTeam || isHubOwner) && !isTieBreakMatchCreated && (
+                                        {!readOnly && (isCaptainOfEitherTeam || isHubOwner) && !isTieBreakMatchCreated && (
                                             <Pressable
                                                 onPress={() => setShowRepPicker(true)}
                                                 disabled={isSubmittingRep}
@@ -1026,7 +1030,7 @@ export function TeamMatchDetailModal({
                                             </Pressable>
                                         )}
 
-                                        {isCaptainOfEitherTeam && hasSubmittedRep && (
+                                        {!readOnly && isCaptainOfEitherTeam && hasSubmittedRep && (
                                             <Text style={{ fontSize: 10, fontWeight: '800', color: C.amber, textAlign: 'center', marginTop: 8, letterSpacing: 0.5 }}>
                                                 {t('waitingForOpponent')}
                                             </Text>

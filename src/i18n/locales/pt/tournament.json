@@ -260,6 +260,7 @@
     "statusUpcoming": "Em breve",
     "statusRegClosed": "Inscr. fechadas",
     "statusLive": "Ao vivo",
+    "statusCancelled": "Cancelado",
     "statusCompleted": "Concluído",
     "statusIdle": "INATIVO",
     "progress": "Progresso",

@@ -151,6 +151,7 @@
     "viewTournamentGeneric": "Переглянь цей турнір на GameHubz."
   },
   "status": {
+    "cancelled": "Скасовано",
     "completed": "Завершено",
     "live": "Триває",
     "scheduled": "Заплановано",

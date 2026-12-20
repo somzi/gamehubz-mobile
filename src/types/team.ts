@@ -82,6 +82,8 @@ export interface TieBreakStatusDto {
 }
 
 export interface TeamMatchDetailsDto {
+    tournamentStatus?: number;
+    TournamentStatus?: number;
     teamMatchId: string;
     TeamMatchId?: string;
     status: 'Pending' | 'Completed' | 'TieBreakRequired' | 'Processing' | number;

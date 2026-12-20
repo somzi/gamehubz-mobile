@@ -96,7 +96,8 @@ import { LoadFailedState } from '../components/ui/EmptyState';
 import { afterScreenTransition, useModalHandoff } from '../lib/modalHandoff';
 import { createModalReturn, getRouteOpenVersion } from '../lib/modalReturn';
 import { useQueryClient } from '@tanstack/react-query';
-import { fetchTournamentResource, tournamentResourceKey, invalidateTournamentLists, invalidateHubAfterTournamentEntry } from '../lib/queryPolicy';
+import { matchView } from '../lib/matchView';
+import { fetchTournamentResource, tournamentResourceKey, invalidateMatchViews, invalidateTournamentLists, invalidateHubAfterTournamentEntry } from '../lib/queryPolicy';
 
 type TournamentDetailsRouteProp = RouteProp<RootStackParamList, 'TournamentDetails'>;
 
@@ -113,6 +114,7 @@ const STATUS_PILL: Record<number, { labelKey: string; dot: string }> = {
     2: { labelKey: 'details.statusRegClosed', dot: '#FBBF24' },
     3: { labelKey: 'details.liveBadge', dot: '#34D399' },
     4: { labelKey: 'details.statusCompleted', dot: '#94A3B8' },
+    5: { labelKey: 'details.statusCancelled', dot: '#94A3B8' },
 };
 
 // Join codes arrive from a deep link's query string, so anything but exactly six digits is noise.
@@ -493,7 +495,7 @@ export default function TournamentDetailsScreen() {
 
     // Owner-level permission for this tournament: hub owner, hub admin or platform admin.
     // Resolved by the v2 overview/structure endpoints (tournament.canManage / bracketCanManage).
-    const canManage: boolean = !!((tournament as any)?.canManage || bracketCanManage);
+    const canManage: boolean = Number(tournament?.status) !== 5 && !!((tournament as any)?.canManage || bracketCanManage);
 
     // Before the tournament starts (status 0/1/2). Once it's LIVE (3) or Completed (4)
     // the roster is locked into the bracket — no new join requests and no team removal.
@@ -1150,10 +1152,8 @@ export default function TournamentDetailsScreen() {
             sub?.status === 'Completed' ||
             sub?.status === 4;
 
-        // The solo modal derives its 'completed'/'ready_phase' status from a NUMERIC code (3 =
-        // completed → result + edit/delete; 2 = ready → the report/submit form). Passing a string
-        // here falls through to the default and wrongly shows the submit form on a played game.
-        const numericStatus = isDone ? 3 : 2;
+        // Pass the actual Completed enum value. Live (3) must keep the report form.
+        const numericStatus = isDone ? 4 : 2;
 
         // Players keep edit/delete on their own finished game when no approval gate is in play;
         // hub owners/admins already get them via the modal's privileged path.
@@ -2311,6 +2311,7 @@ export default function TournamentDetailsScreen() {
             case 2: return t('details.statusRegClosed');
             case 3: return t('details.statusLive');
             case 4: return t('details.statusCompleted');
+            case 5: return t('details.statusCancelled');
             default: return t('details.statusIdle');
         }
     };
@@ -2434,7 +2435,7 @@ export default function TournamentDetailsScreen() {
         // must not hold the group stage open and hide the Draw Bracket button (the backend's own
         // round-completion check treats NoShow as terminal).
         const groupComplete = groupMatches.length > 0
-            && groupMatches.every((m: any) => { const st = m.status ?? m.Status; return st === 3 || st === 4 || st === 5; });
+            && groupMatches.every((m: any) => { const st = m.status ?? m.Status; return st === 4 || st === 5; });
 
         const showReset = knockoutDrawn && !anyKnockoutPlayed;
         const showDraw = !knockoutDrawn && groupComplete;
@@ -2971,15 +2972,8 @@ export default function TournamentDetailsScreen() {
             // Bracket matches already carry their round deadline, so the modal can show it
             // immediately instead of waiting for the details round-trip to fill it in.
             deadline={selectedMatch?.roundDeadline ?? selectedMatch?.RoundDeadline ?? undefined}
-            status={
-                // NoShow (5) maps to 'completed' too: it's a terminal, admin-set outcome, so the
-                // modal shows the result view (with its no-show framing) and its Edit / Delete
-                // actions instead of an empty "report your score" form.
-                selectedMatch?.status === 3 || selectedMatch?.status === 4 || selectedMatch?.status === 5 ? 'completed' :
-                    selectedMatch?.status === 2 ? 'ready_phase' :
-                        selectedMatch?.status === 1 ? 'scheduled' :
-                            selectedMatch?.status === 0 ? 'pending_availability' : 'ready_phase'
-            }
+            status={matchView(selectedMatch?.status, selectedMatch?.status === 2 ? 'ready_phase'
+                : selectedMatch?.status === 1 ? 'scheduled' : 'pending_availability')}
             home={selectedMatch?.home}
             away={selectedMatch?.away}
             evidences={selectedMatch?.evidences}
@@ -2997,6 +2991,7 @@ export default function TournamentDetailsScreen() {
             onOpenProfile={handleOpenProfileFromMatch}
             onMatchUpdate={(freshStructure?: any) => {
                 void invalidateTournamentLists(queryClient);
+                void invalidateMatchViews(queryClient);
                 // Backend now returns the refreshed bracket structure inline on
                 // matchResult / approve / reject, so we can update local state directly
                 // without a follow-up GET_TOURNAMENT_STRUCTURE round-trip. Falls back to
@@ -3045,9 +3040,11 @@ export default function TournamentDetailsScreen() {
             hubOwnerId={hubOwnerId}
             canManage={canManage}
             currentUserId={user?.id}
+            readOnly={Number(tournament?.status) === 5}
             onOpenSubMatch={handleOpenSubMatchFromTeam}
             onMatchUpdate={() => {
                 void invalidateTournamentLists(queryClient);
+                void invalidateMatchViews(queryClient);
                 fetchBracket();
                 if (tournament?.isTeamTournament) fetchTournamentTeams(id);
             }}
@@ -3387,7 +3384,7 @@ export default function TournamentDetailsScreen() {
                     {activeTab === 'overview' && (() => {
                         const status = Number(tournament.status);
                         const isTeam = !!tournament?.isTeamTournament;
-                        const started = status === 3 || status === 4;
+                        const started = status === 3 || status === 4 || status === 5;
                         const attendees = isTeam ? tournamentTeams.length : (tournament.numberOfParticipants || 0);
                         const max = Number(tournament.maxPlayers) || 0;
                         const hasPrize = !!tournament.prize && Number(tournament.prize) > 0;

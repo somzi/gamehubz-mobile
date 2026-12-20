@@ -168,6 +168,7 @@
   "status": {
     "live": "Na żywo",
     "upcoming": "Nadchodzący",
+    "cancelled": "Odwołany",
     "completed": "Zakończony",
     "scheduled": "Zaplanowany"
   },

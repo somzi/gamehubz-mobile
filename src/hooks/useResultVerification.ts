@@ -9,7 +9,7 @@ import { sameId } from '../lib/utils';
  * requires verification, or already carries records to review. Unscheduled matches without records
  * cost nothing extra, even when the tournament enables verification.
  */
-export function useResultVerification(matchId: string | undefined, enabled: boolean) {
+export function useResultVerification(matchId: string | undefined, enabled: boolean, poll = true) {
     const [panel, setPanel] = useState<VerificationPanel | null>(null);
     const [isLoading, setIsLoading] = useState(false);
 
@@ -45,10 +45,10 @@ export function useResultVerification(matchId: string | undefined, enabled: bool
     // Approval can arrive while the player keeps the match open. Stop polling as soon as the
     // request is decided, so the Verify action returns without closing and reopening the match.
     useEffect(() => {
-        if (!enabled || !panel?.phoneApprovalPending) return;
+        if (!enabled || !poll || !panel?.phoneApprovalPending) return;
         const timer = setInterval(refresh, 15000);
         return () => clearInterval(timer);
-    }, [enabled, panel?.phoneApprovalPending, refresh]);
+    }, [enabled, poll, panel?.phoneApprovalPending, refresh]);
 
     // The upload response is already authoritative. Show its proof immediately, even if the panel
     // refresh fails, and prevent an older panel request from erasing that success.

@@ -304,7 +304,7 @@ for (const [screen, callback] of [['HomeScreen', 'invalidateMatches'], ['MyMatch
         client.setQueryData(key, { score: '0:0' }); client.setQueryData(otherKey, { score: '0:0' });
         client.setQueryData(['home-matches', 'viewer'], []);
         const update = loadFetcher(`src/screens/${screen}.tsx`, callback, {
-            useCallback: fn => fn, queryClient: client, invalidateTournamentData,
+            useCallback: fn => fn, queryClient: client, invalidateTournamentData, invalidateMatchViews: policy.invalidateMatchViews,
         });
         await update('A');
         let reads = 0;
@@ -320,7 +320,7 @@ for (const [screen, callback] of [['HomeScreen', 'invalidateMatches'], ['MyMatch
         client.setQueryData(key, {}); client.setQueryData(['tournaments', 'live'], []);
         client.setQueryData(['home-matches', 'viewer'], []);
         const retry = loadFetcher(`src/screens/${screen}.tsx`, callback, {
-            useCallback: fn => fn, queryClient: client, invalidateTournamentData,
+            useCallback: fn => fn, queryClient: client, invalidateTournamentData, invalidateMatchViews: policy.invalidateMatchViews,
         });
         await retry({ nativeEvent: { timestamp: 1 } });
         assert.equal(client.getQueryState(key).isInvalidated, false);

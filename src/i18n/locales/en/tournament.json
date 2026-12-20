@@ -260,6 +260,7 @@
     "statusUpcoming": "Upcoming",
     "statusRegClosed": "Reg. Closed",
     "statusLive": "Live",
+    "statusCancelled": "Cancelled",
     "statusCompleted": "Completed",
     "statusIdle": "IDLE",
     "progress": "Progress",

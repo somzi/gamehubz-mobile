@@ -53,7 +53,8 @@ test('publishes r1 then r2 with unchanged native config and the same revision in
             const { extra, ...nativeConfig } = f.config();
             const { extra: originalExtra, ...originalNative } = baseConfig;
             assert.deepEqual(nativeConfig, originalNative);
-            assert.deepEqual(extra, { ...originalExtra, otaRelease: { baseVersion: baseConfig.version, revision } });
+            // app.config.js adds this flag to every build, including a build without an OTA revision.
+            assert.deepEqual(extra, { ...originalExtra, broadcastEnabled: false, otaRelease: { baseVersion: baseConfig.version, revision } });
             assert.equal(readFileSync(f.appPath, 'utf8'), originalApp);
             return { status: 0 };
         } });

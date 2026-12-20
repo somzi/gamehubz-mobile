@@ -82,9 +82,10 @@ test('completed matches keep the composer available only while help remains open
 
 test('an open help request keeps chat accessible after the tournament ends without admitting spectators', () => {
     for (const role of ['participant', 'organizer', 'spectator']) {
-        const bindings = { isTournamentCompleted: true, adminHelpRequested: true,
+        const bindings = { isCancelled: false, isTournamentCompleted: true, adminHelpRequested: true,
             isParticipant: role === 'participant', isPrivileged: role === 'organizer' };
         assert.equal(loadFetcher(details, 'showChatTab', bindings), role !== 'spectator');
+        assert.equal(loadFetcher(details, 'showChatTab', { ...bindings, isCancelled: true }), false);
         assert.equal(loadFetcher(details, 'showChatTab', { ...bindings, adminHelpRequested: false }), false);
     }
 });

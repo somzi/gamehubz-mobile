@@ -1,9 +1,10 @@
-import { useRequestGate } from '../hooks/useRequestGate';
+import { useProfileLists } from '../hooks/useProfileLists';
+import { getTournamentStatus } from '../lib/tournamentStatus';
 import { useTranslation } from 'react-i18next';
-import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useCallback } from 'react';
 import { View, Text, ScrollView, Pressable, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
+import { RouteProp, useRoute, useNavigation, useIsFocused } from '@react-navigation/native';
 import { RootStackParamList } from '../types/navigation';
 import { MatchHistoryCard } from '../components/cards/MatchHistoryCard';
 import { ProfileHeaderCard, ProfileHeaderSkeleton } from '../components/profile/ProfileHeaderCard';
@@ -13,11 +14,9 @@ import { RefreshFailedBanner } from '../components/ui/RefreshFailedBanner';
 import { Skeleton } from '../components/ui/Skeleton';
 import { COLORS } from '../lib/theme';
 import { Ionicons } from '@expo/vector-icons';
-import { authenticatedFetch, ENDPOINTS } from '../lib/api';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PLAYER_PROFILE_KEY, fetchPlayerProfile } from '../lib/profileQueries';
 import { UserInfo, SocialType } from '../types/auth';
-import { PlayerMatchesDto } from '../types/user';
 import { formatDateSafe, getCurrencySymbol } from '../lib/utils';
 import { getRegionName } from '../lib/countries';
 import { getSocialUrl, withDiscordProfileLink } from '../lib/social';
@@ -48,18 +47,11 @@ export default function PlayerProfileScreen() {
     const { id } = route.params;
 
     const [activeTab, setActiveTab] = useState('stats');
-    const [userTournaments, setUserTournaments] = useState<any[]>([]);
-    const [tournamentsPage, setTournamentsPage] = useState(0);
-    const [hasMoreTournaments, setHasMoreTournaments] = useState(true);
-    const [isLoadingMoreTournaments, setIsLoadingMoreTournaments] = useState(false);
-    // The first page of a list failed: shown as a load failure with a retry, not as "no tournaments".
-    const [tournamentsError, setTournamentsError] = useState(false);
-
-    const [userMatches, setUserMatches] = useState<any[]>([]);
-    const [matchesPage, setMatchesPage] = useState(0);
-    const [hasMoreMatches, setHasMoreMatches] = useState(true);
-    const [isLoadingMoreMatches, setIsLoadingMoreMatches] = useState(false);
-    const [matchesError, setMatchesError] = useState(false);
+    const focused = useIsFocused();
+    const {
+        userTournaments, tournamentsError, hasMoreTournaments, isLoadingMoreTournaments, loadMoreTournaments,
+        userMatches, matchesError, hasMoreMatches, isLoadingMoreMatches, loadMoreMatches,
+    } = useProfileLists(id, activeTab, focused);
 
     const [shareCardVisible, setShareCardVisible] = useState(false);
 
@@ -71,14 +63,11 @@ export default function PlayerProfileScreen() {
         [navigation],
     );
 
-    // The header (identity + career numbers) is cached, so re-opening a player paints the last
-    // snapshot immediately instead of going blank; the refetch lands underneath. The paginated
-    // tournament and match lists below still load per visit — see the note on the reset effect.
     const queryClient = useQueryClient();
     const profileQuery = useQuery({
         queryKey: PLAYER_PROFILE_KEY(id),
         queryFn: () => fetchPlayerProfile(id),
-        enabled: !!id,
+        enabled: focused && !!id,
         staleTime: 30_000,
     });
 
@@ -94,114 +83,6 @@ export default function PlayerProfileScreen() {
     const refetchProfile = useCallback(() => {
         queryClient.invalidateQueries({ queryKey: PLAYER_PROFILE_KEY(id) });
     }, [queryClient, id]);
-
-    // Switching to another player has to drop the previous one's rows. The pagination cursors only
-    // decide WHERE the next fetch starts, they don't wipe the visible list — without this, opening
-    // Player B after Player A shows B's header over A's rows, and loadMore then APPENDS B's onto
-    // A's instead of replacing them. Kept as its own effect now that the header is a query.
-    useEffect(() => {
-        setTournamentsPage(0);
-        setHasMoreTournaments(true);
-        setMatchesPage(0);
-        setHasMoreMatches(true);
-        setUserTournaments([]);
-        setUserMatches([]);
-        setTournamentsError(false);
-        setMatchesError(false);
-        setIsLoadingMoreTournaments(false);
-        setIsLoadingMoreMatches(false);
-    }, [id]);
-
-    useEffect(() => {
-        if (activeTab === 'tournaments' && userTournaments.length === 0 && hasMoreTournaments && !isLoadingMoreTournaments && !tournamentsError) {
-            loadMoreTournaments();
-        } else if (activeTab === 'matches' && userMatches.length === 0 && hasMoreMatches && !isLoadingMoreMatches && !matchesError) {
-            loadMoreMatches();
-        }
-    }, [activeTab, id, userMatches.length, userTournaments.length, isLoadingMoreTournaments, isLoadingMoreMatches, tournamentsError, matchesError, hasMoreTournaments, hasMoreMatches]);
-
-    // (Removed the useFocusEffect that wiped the tournaments / matches lists on every
-    // focus. The [id] effect above already resets them when the profile actually changes;
-    // firing on refocus just discarded the user's scroll position and re-fetched page 0
-    // every time they came back to this profile.)
-
-    const listRequests = useRequestGate(id);
-    const pageRequests = useMemo(() => new Set<string>(), [listRequests]);
-    const loadMoreTournaments = async () => {
-        if (!id || isLoadingMoreTournaments || !hasMoreTournaments) return;
-
-        const requestKey = 'tournaments:' + id;
-        if (pageRequests.has(requestKey)) return;
-        pageRequests.add(requestKey);
-        const current = listRequests.begin('tournaments');
-        setTournamentsError(false);
-        setIsLoadingMoreTournaments(true);
-
-        try {
-            const response = await authenticatedFetch(ENDPOINTS.GET_PROFILE_TOURNAMENTS(id, tournamentsPage));
-            if (!current()) return;
-            if (response.ok) {
-                const data = await response.json();
-                if (!current()) return;
-                const items = data.items || data.Items || data.result || data;
-                const itemsArray = Array.isArray(items) ? items : [];
-
-                setUserTournaments(prev => {
-                    const existingIds = new Set(prev.map((row: any) => row.id || row.Id));
-                    const newItems = itemsArray.filter((row: any) => !existingIds.has(row.id || row.Id));
-                    return [...prev, ...newItems];
-                });
-                setTournamentsPage(prev => prev + 1);
-                setHasMoreTournaments(itemsArray.length === 10);
-                setTournamentsError(false);
-            } else {
-                setTournamentsError(true);
-            }
-        } catch (error) {
-            console.error('Error fetching more tournaments:', error);
-            // A failed first page keeps hasMore, so the retry (and the next visit to the tab) loads it.
-            if (current()) setTournamentsError(true);
-        } finally {
-            pageRequests.delete(requestKey);
-            if (current()) setIsLoadingMoreTournaments(false);
-        }
-    };
-
-    const loadMoreMatches = async () => {
-        if (!id || isLoadingMoreMatches || !hasMoreMatches) return;
-
-        const requestKey = 'matches:' + id;
-        if (pageRequests.has(requestKey)) return;
-        pageRequests.add(requestKey);
-        const current = listRequests.begin('matches');
-        setMatchesError(false);
-        setIsLoadingMoreMatches(true);
-
-        try {
-            const response = await authenticatedFetch(ENDPOINTS.GET_PROFILE_MATCHES(id, matchesPage));
-            if (!current()) return;
-            if (response.ok) {
-                const data = await response.json();
-                if (!current()) return;
-                const items = data.items || data.Items || data.result || data;
-                const itemsArray = Array.isArray(items) ? items : [];
-
-                setUserMatches(prev => [...prev, ...itemsArray]);
-                setMatchesPage(prev => prev + 1);
-                setHasMoreMatches(itemsArray.length === 10);
-                setMatchesError(false);
-            } else {
-                setMatchesError(true);
-            }
-        } catch (error) {
-            console.error('Error fetching more matches:', error);
-            if (current()) setMatchesError(true);
-        } finally {
-            pageRequests.delete(requestKey);
-            if (current()) setIsLoadingMoreMatches(false);
-        }
-    };
-
 
     const mapSocialsToLinks = (socials: any[]) => {
         return socials.flatMap(s => {
@@ -224,14 +105,6 @@ export default function PlayerProfileScreen() {
             const url = s.url && s.url !== '#' ? s.url : getSocialUrl(platform, s.username);
             return [{ platform, username: s.username, url }];
         });
-    };
-
-    const getTournamentStatus = (status: number): 'live' | 'upcoming' | 'completed' => {
-        switch (status) {
-            case 3: return 'live';
-            case 4: return 'completed';
-            default: return 'upcoming';
-        }
     };
 
     // First visit to this player: the page in its own shape instead of a spinner, with the same top
@@ -392,7 +265,7 @@ export default function PlayerProfileScreen() {
                                             <TournamentCard
                                                 key={row.id}
                                                 name={row.name || row.title}
-                                                status={getTournamentStatus(row.status)}
+                                                status={getTournamentStatus(row.status ?? row.Status)}
                                                 date={formatDateSafe(row.startDate, tCommon('app.notAvailableShort'))}
                                                 dateIso={row.startDate}
                                                 region={getRegionName(row.region ?? row.Region)}
@@ -413,7 +286,7 @@ export default function PlayerProfileScreen() {
                                         )}
                                     </>
                                 ) : tournamentsError ? (
-                                    <LoadFailedState onRetry={() => { setTournamentsError(false); loadMoreTournaments(); }} />
+                                    <LoadFailedState onRetry={loadMoreTournaments} />
                                 ) : hasMoreTournaments || isLoadingMoreTournaments ? (
                                     // The first page is still on its way — not "no tournaments" yet.
                                     <View className="py-10 items-center justify-center">
@@ -431,7 +304,7 @@ export default function PlayerProfileScreen() {
                                     <>
                                         {userMatches.map((match, idx) => (
                                             <MatchHistoryCard
-                                                key={idx}
+                                                key={match.matchId ?? match.MatchId ?? idx}
                                                 tournamentName={match.tournamentName || match.TournamentName || t('tournamentWord')}
                                                 hubName={match.hubName || match.HubName || match.hub || match.Hub}
                                                 userName={match.username || match.userName || match.Username || match.UserName || displayData.username}
@@ -458,7 +331,7 @@ export default function PlayerProfileScreen() {
                                         )}
                                     </>
                                 ) : matchesError ? (
-                                    <LoadFailedState onRetry={() => { setMatchesError(false); loadMoreMatches(); }} />
+                                    <LoadFailedState onRetry={loadMoreMatches} />
                                 ) : hasMoreMatches || isLoadingMoreMatches ? (
                                     <View className="py-10 items-center justify-center">
                                         <ActivityIndicator size="small" color="#10B981" />

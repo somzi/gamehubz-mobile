@@ -7,7 +7,8 @@ import { CompositeNavigationProp, useNavigation } from '@react-navigation/native
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRefetchOnFocusIfStale } from '../hooks/useRefetchOnFocusIfStale';
-import { invalidateTournamentData } from '../lib/queryPolicy';
+import { matchView } from '../lib/matchView';
+import { invalidateMatchViews, invalidateTournamentData } from '../lib/queryPolicy';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { Ionicons } from '@expo/vector-icons';
 import { RootStackParamList, MainTabParamList } from '../types/navigation';
@@ -156,7 +157,7 @@ export default function HomeScreen() {
     // re-renders when unrelated Home state changes.
     const invalidateMatches = useCallback(async (tournamentId?: string) => {
         await Promise.all([
-            queryClient.invalidateQueries({ queryKey: ['home-matches'] }),
+            invalidateMatchViews(queryClient),
             // Retry is also a Pressable handler and may supply its native event.
             typeof tournamentId === 'string' && tournamentId ? invalidateTournamentData(queryClient, tournamentId) : undefined,
         ]);
@@ -288,7 +289,7 @@ export default function HomeScreen() {
                                         opponentAvatarUrl={match.opponentAvatarUrl}
                                         opponentNickname={match.opponentNickname}
                                         userNickname={match.userNickname}
-                                        status="pending_availability"
+                                        status={matchView(match.status, 'pending_availability')}
                                         deadline={match.roundDeadline ?? undefined}
                                         onMatchUpdate={invalidateMatches}
                                         unreadMessages={match.unreadMessages}
@@ -342,7 +343,7 @@ export default function HomeScreen() {
                                         opponentAvatarUrl={match.opponentAvatarUrl}
                                         opponentNickname={match.opponentNickname}
                                         userNickname={match.userNickname}
-                                        status="scheduled"
+                                        status={matchView(match.status, 'scheduled')}
                                         scheduledTime={
                                             match.scheduledTime
                                                 ? parseUtcDate(match.scheduledTime).toLocaleString(dateLocale(), {

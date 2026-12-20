@@ -151,6 +151,7 @@
     "viewTournamentGeneric": "Посмотри этот турнир на GameHubz."
   },
   "status": {
+    "cancelled": "Отменён",
     "completed": "Завершён",
     "live": "Идёт",
     "scheduled": "Запланирован",

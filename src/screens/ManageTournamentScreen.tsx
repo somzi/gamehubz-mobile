@@ -15,7 +15,7 @@ import { SettingsHero, SettingsGroup, SETTINGS_EMBLEM_IMAGE, SETTINGS_EMBLEM_IMA
 import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS } from '../lib/theme';
 import { useQueryClient } from '@tanstack/react-query';
-import { invalidateTournamentData } from '../lib/queryPolicy';
+import { invalidateMatchViews, invalidateTournamentData } from '../lib/queryPolicy';
 
 // The state under the name: the details screen's labels, each in its colour; live glows.
 const STATUS_TONE: Record<number, string> = {
@@ -111,7 +111,7 @@ export default function ManageTournamentScreen() {
                 throw new Error(t('manage.cancelFailedWith', { text }));
             }
 
-            await invalidateTournamentData(queryClient, id);
+            await Promise.all([invalidateTournamentData(queryClient, id), invalidateMatchViews(queryClient)]);
             setStatusModalConfig({
                 type: 'success',
                 title: tCommon('success'),
@@ -155,7 +155,7 @@ export default function ManageTournamentScreen() {
                 throw new Error(t('manage.deleteFailedWith', { text }));
             }
 
-            await invalidateTournamentData(queryClient, id);
+            await Promise.all([invalidateTournamentData(queryClient, id), invalidateMatchViews(queryClient)]);
             setStatusModalConfig({
                 type: 'success',
                 title: tCommon('success'),
@@ -254,7 +254,8 @@ export default function ManageTournamentScreen() {
                                 tournament?.status === 1 ? t('details.statusUpcoming') :
                                 tournament?.status === 2 ? t('details.statusRegClosed') :
                                 tournament?.status === 3 ? t('details.statusLive') :
-                                tournament?.status === 4 ? t('details.statusCompleted') : t('details.statusIdle')}
+                                tournament?.status === 4 ? t('details.statusCompleted') :
+                                tournament?.status === 5 ? t('details.statusCancelled') : t('details.statusIdle')}
                         />
                     </SettingsHero>
 

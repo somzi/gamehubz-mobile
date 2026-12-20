@@ -71,6 +71,7 @@ import { dateLocale } from '../../i18n';
 import { useModalHandoff, useModalPresence } from '../../lib/modalHandoff';
 import { useRequestGate } from '../../hooks/useRequestGate';
 import { useLiveMatchRefresh } from '../../hooks/useLiveMatchRefresh';
+import { matchView } from '../../lib/matchView';
 
 export type MatchStatus = 'pending_availability' | 'scheduled' | 'ready_phase' | 'completed';
 
@@ -81,6 +82,7 @@ export interface MatchResultDetailDto {
      *  Optional — older backends don't send it; used to detect a settled match (Completed or
      *  NoShow) when the modal was opened from a deep link with no bracket context. */
     status?: number;
+    tournamentStatus?: number;
     /** Collapsed display name (nickname when set, username otherwise) — what older backends send. */
     homeUser: string;
     homeUserId: string;
@@ -310,6 +312,8 @@ export function MatchDetailsModal({
     // Backend MatchStatus.NoShow (5): a fixture an admin closed as a double walkover. Terminal
     // like Completed — and reversible — so it shares the completed rendering path, with its own
     // framing (no score, no winner) and relabelled actions.
+    // The parent can still hold a pre-cancellation overview when a fresh match is opened.
+    const isCancelled = Number(tournamentStatus) === 5 || Number(matchDetails?.tournamentStatus) === 5;
     const isNoShow = matchDetails?.status === 5;
 
     // MatchStatus.TieBreakRequired (6): the series was reported but finished level, so the match is
@@ -345,10 +349,10 @@ export function MatchDetailsModal({
         hasRecords: !!matchDetails?.hasResultVerifications,
         scheduled: currentStatus !== 'pending_availability'
             && !!(confirmedTimeIso || matchDetails?.scheduledTime || confirmedTime),
-        completed: status === 'completed' || matchDetails?.status === 4 || isNoShow,
+        completed: isCancelled || matchView(matchDetails?.status, status) === 'completed',
     });
     const showVerification = verificationPresentation.show;
-    const verification = useResultVerification(matchId, visible && showVerification);
+    const verification = useResultVerification(matchId, visible && showVerification, !isCancelled);
     const [showVerifySheet, setShowVerifySheet] = useState(false);
     const [verificationTarget, setVerificationTarget] = useState<VerificationTarget>({ seriesNumber: 1, gameNumber: 1 });
 
@@ -501,6 +505,7 @@ export function MatchDetailsModal({
         const ap = sub?.awayPlayer || sub?.AwayPlayer;
         return {
             status: sub?.status ?? sub?.Status,
+            tournamentStatus: data.tournamentStatus ?? data.TournamentStatus,
             homeUser: hp?.username || hp?.Username || '',
             homeUserId: hp?.userId || hp?.UserId || '',
             awayUser: ap?.username || ap?.Username || '',
@@ -617,6 +622,7 @@ export function MatchDetailsModal({
                     : {
                         ...data,
                         status: data.status ?? data.Status,
+                        tournamentStatus: data.tournamentStatus ?? data.TournamentStatus,
                         homeUser: data.homeUser || data.HomeUser || '',
                         homeUserId: data.homeUserId || data.HomeUserId || '',
                         awayUser: data.awayUser || data.AwayUser || '',
@@ -1324,7 +1330,7 @@ export function MatchDetailsModal({
     // then the only source of truth: trust its Status when it says Completed (4) or NoShow (5) so
     // a settled match never renders the empty submit form, and fall back to its pairing for the
     // names the shell can't provide. Props win when present — bracket taps keep today's behavior.
-    const effectiveStatus: MatchStatus = matchDetails?.status === 4 || isNoShow ? 'completed' : status;
+    const effectiveStatus: MatchStatus = matchView(matchDetails?.status, status);
     const effectiveHome = home ?? (matchDetails?.homeUser
         ? { userId: matchDetails.homeUserId, username: matchDetails.homeUser, score: null }
         : undefined);
@@ -1360,7 +1366,7 @@ export function MatchDetailsModal({
     // Participants only get Edit/Delete when the result is cleanly revertable (canRevert). Owners/admins
     // also get them when the bracket has progressed downstream — they can cascade-reopen the collateral
     // (handled with a listing confirmation). Byes (a missing side) carry no result to edit.
-    const canEditResult = effectiveStatus === 'completed' && !isEditMode
+    const canEditResult = !isCancelled && effectiveStatus === 'completed' && !isEditMode
         && (canRevert || ((isHubOwner || canManage) && !!effectiveHome && !!effectiveAway));
 
     // Ready check. checkInDeadline is only computed for a match that actually runs one (check on,
@@ -1379,10 +1385,10 @@ export function MatchDetailsModal({
         matchDetails?.checkInOpensAt,
         matchDetails?.checkInDeadline,
     ]);
-    const checkInLive = !!matchDetails?.requireMatchCheckIn && !!checkInState.checkInDeadline;
+    const checkInLive = !isCancelled && !!matchDetails?.requireMatchCheckIn && !!checkInState.checkInDeadline;
     const bothCheckedIn = !!checkInState.homeCheckedInOn && !!checkInState.awayCheckedInOn;
 
-    const canSubmit = isParticipant || isHubOwner || canManage;
+    const canSubmit = !isCancelled && (isParticipant || isHubOwner || canManage);
 
     // Approval-flow derived state.
     // The tournament setting reaches us either from the parent (bracket structure) or the match details payload.
@@ -1390,7 +1396,7 @@ export function MatchDetailsModal({
     const proposedByUserId = matchDetails?.proposedByUserId || null;
     const hasPendingProposal = approvalRequired && !!proposedByUserId && effectiveStatus !== 'completed';
     const isProposer = hasPendingProposal && !!user?.id && proposedByUserId?.toLowerCase() === user.id.toLowerCase();
-    const isPrivileged = isHubOwner || canManage;
+    const isPrivileged = !isCancelled && (isHubOwner || canManage);
     // One player's word is not a result while the ready check is still open — either the missing
     // side turns up, or it forfeits. Organizers stay outside it: they are the escape hatch when
     // the pair played anyway. Mirrors the server-side refusal, so the button never promises
@@ -1453,14 +1459,14 @@ export function MatchDetailsModal({
     //    (not only when a help request is open) — they moderate / step in whenever needed
     //  - spectators tapping a bracket match keep the read-only match view
     const isTournamentCompleted = Number(tournamentStatus) === 4;
-    const showChatTab = (!isTournamentCompleted || adminHelpRequested) && (isParticipant || isPrivileged);
+    const showChatTab = !isCancelled && (!isTournamentCompleted || adminHelpRequested) && (isParticipant || isPrivileged);
     // Matchup form is for the two players only — spectators and organizers don't get the tab.
     // It also needs both sides known; the left side is always "you".
     const showInsightsTab = isParticipant && !!effectiveHome?.userId && !!effectiveAway?.userId
         && effectiveHome.userId.toLowerCase() !== effectiveAway.userId.toLowerCase();
     // Streaming is relevant once a match is scheduled (live POVs) or done (replay). Visible to
     // everyone viewing the match — spectators can watch; the panel gates the streamer-only controls.
-    const showStreamTab = effectiveStatus !== 'pending_availability';
+    const showStreamTab = isCancelled ? effectiveStatus === 'completed' : effectiveStatus !== 'pending_availability';
     // Organizer-only tab: who answered the scheduler and when the pair agreed to play. Stays after
     // the match is played (read-only then), so an organizer can still answer "when did you agree?".
     // The payload itself only reaches a caller who can manage the tournament.
@@ -1514,7 +1520,7 @@ export function MatchDetailsModal({
     // the opponent reported, and the player still on this screen had nothing to confirm. Quiet, so
     // a half-typed score survives it; only while a result can still arrive.
     useLiveMatchRefresh(
-        visible && !!matchId && (effectiveStatus === 'scheduled' || effectiveStatus === 'ready_phase' || adminHelpRequested),
+        visible && !isCancelled && !!matchId && (effectiveStatus === 'scheduled' || effectiveStatus === 'ready_phase' || adminHelpRequested),
         () => { void fetchMatchDetails(true); },
     );
 
@@ -1568,7 +1574,7 @@ export function MatchDetailsModal({
             );
         }
 
-        if (isEditMode) {
+        if (isEditMode && !isCancelled) {
             return renderEditMode();
         }
 
@@ -2539,7 +2545,9 @@ export function MatchDetailsModal({
                     showsVerticalScrollIndicator={false}
                     contentContainerStyle={{ paddingBottom: 40 }}
                 >
-                    {effectiveStatus === 'completed' ? (
+                    {isCancelled && effectiveStatus !== 'completed' ? (
+                        <Text className="text-center text-slate-400 py-6">{tCommon('status.cancelled')}</Text>
+                    ) : effectiveStatus === 'completed' ? (
                         renderCompletedMatch()
                     ) : (effectiveStatus === 'scheduled' || effectiveStatus === 'ready_phase') ? (
                         renderScheduledMatch()

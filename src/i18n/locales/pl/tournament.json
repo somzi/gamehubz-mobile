@@ -264,6 +264,7 @@
     "statusUpcoming": "Nadchodzący",
     "statusRegClosed": "Zapisy zamknięte",
     "statusLive": "Na żywo",
+    "statusCancelled": "Odwołany",
     "statusCompleted": "Zakończony",
     "statusIdle": "NIEAKTYWNY",
     "progress": "Postęp",

@@ -156,6 +156,7 @@
     "startDateLabel": "Дата старту",
     "startTournamentMessage": "Розклад ({{format}}) створюється випадковим жеребкуванням.\n\nУсі зареєстровані отримають сповіщення, і турнір стартує.",
     "startTournamentTitle": "Запустити турнір?",
+    "statusCancelled": "Скасовано",
     "statusCompleted": "Завершено",
     "statusIdle": "ОЧІКУВАННЯ",
     "statusLive": "Триває",

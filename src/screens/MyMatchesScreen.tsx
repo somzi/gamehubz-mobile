@@ -8,7 +8,8 @@ import { MatchCardSkeleton } from '../components/match/MatchCardSkeleton';
 import { PageHeader } from '../components/layout/PageHeader';
 import { useAuth } from '../context/AuthContext';
 import { useQueryClient } from '@tanstack/react-query';
-import { invalidateTournamentData } from '../lib/queryPolicy';
+import { matchView } from '../lib/matchView';
+import { invalidateMatchViews, invalidateTournamentData } from '../lib/queryPolicy';
 import { useHomeMatches, type MatchOverviewDto } from '../lib/homeMatches';
 import { PremiumTabs, type PremiumTabItem } from '../components/ui/PremiumTabs';
 import { EmptyState, LoadFailedState } from '../components/ui/EmptyState';
@@ -35,7 +36,7 @@ export default function MyMatchesScreen() {
     // Invalidating the shared key refreshes Home's cards as well.
     const refreshMatches = useCallback(async (tournamentId?: string) => {
         await Promise.all([
-            queryClient.invalidateQueries({ queryKey: ['home-matches'] }),
+            invalidateMatchViews(queryClient),
             // Retry is also a Pressable handler and may supply its native event.
             typeof tournamentId === 'string' && tournamentId ? invalidateTournamentData(queryClient, tournamentId) : undefined,
         ]);
@@ -55,13 +56,13 @@ export default function MyMatchesScreen() {
 
     const filteredMatches = matches.filter(m => {
         if (activeTab === 'all') return true;
-        if (activeTab === 'pending') return !m.scheduledTime;
-        if (activeTab === 'scheduled') return m.scheduledTime && m.status !== 3; // Assuming status 3 is completed
-        if (activeTab === 'completed') return m.status === 3;
+        if (activeTab === 'pending') return matchView(m.status, m.scheduledTime ? 'scheduled' : 'pending_availability') === 'pending_availability';
+        if (activeTab === 'scheduled') return ['ready_phase', 'scheduled'].includes(matchView(m.status, m.scheduledTime ? 'scheduled' : 'pending_availability'));
+        if (activeTab === 'completed') return matchView(m.status, 'scheduled') === 'completed';
         return true;
     });
 
-    const pendingCount = matches.filter(m => !m.scheduledTime).length;
+    const pendingCount = matches.filter(m => matchView(m.status, m.scheduledTime ? 'scheduled' : 'pending_availability') === 'pending_availability').length;
 
     const tabs: PremiumTabItem[] = [
         { value: 'all', label: t('myMatches.tabAll'), icon: 'apps' },
@@ -118,7 +119,7 @@ export default function MyMatchesScreen() {
                                 roundName={match.hubName}
                                 opponentName={match.opponentName}
                                 opponentAvatarUrl={match.opponentAvatarUrl}
-                                status={!match.scheduledTime ? 'pending_availability' : match.status === 3 ? 'completed' : 'scheduled'}
+                                status={matchView(match.status, match.scheduledTime ? 'scheduled' : 'pending_availability')}
                                 // parseUtcDate, not new Date(): backend timestamps carry no Z, so
                                 // raw parsing read the UTC clock as local and showed a shifted time.
                                 scheduledTime={match.scheduledTime ? parseUtcDate(match.scheduledTime).toLocaleString(dateLocale()) : undefined}

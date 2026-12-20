@@ -518,7 +518,13 @@ function MatchScheduleCardBase({
             if (!isCurrent()) return null;
             if (response.ok) {
                 const data = await response.json();
-            if (!isCurrent()) return null;
+                if (!isCurrent()) return null;
+                // A cached Home card may outlive a cancellation. Retire it without offering a report.
+                if (Number(data.tournamentStatus ?? data.TournamentStatus) === 5) {
+                    setModalVisible(false);
+                    onMatchUpdate?.(tournamentId);
+                    return null;
+                }
 
                 // For a team sub-match, GET_MATCH_DETAILS returns the whole team-match DTO,
                 // which has no top-level homeUserId/awayUserId — the home/away roles (and the

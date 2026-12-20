@@ -4,6 +4,7 @@ import { load } from './loadModules.mjs';
 import { loadFetcher, loadJsxProp } from './loadFetcher.mjs';
 
 const { resultVerificationPresentation } = await load('matchPresentation');
+const { matchView } = await load('matchView');
 const detailsPath = 'src/components/modals/MatchDetailsModal.tsx';
 const schedulePath = 'src/components/match/MatchScheduleCard.tsx';
 const time = '2026-10-04T18:00:00Z';
@@ -13,6 +14,7 @@ const history = { show: true, canStart: false };
 
 function details(overrides = {}) {
     return loadFetcher(detailsPath, 'verificationPresentation', {
+        matchView, isCancelled: false,
         resultVerificationPresentation,
         matchDetails: { requireResultVerification: true, status: 1 },
         currentStatus: 'scheduled', status: 'scheduled', isNoShow: false,
@@ -77,7 +79,8 @@ test('completed and no-show matches cannot start verification', () => {
     assert.deepEqual(details({ matchDetails: {
         requireResultVerification: true, status: 4, scheduledTime: time,
     } }), history);
-    assert.deepEqual(details({ confirmedTimeIso: time, isNoShow: true }), history);
+    assert.deepEqual(details({ confirmedTimeIso: time, isNoShow: true, matchDetails: { status: 5, requireResultVerification: true } }), history);
+    assert.deepEqual(details({ confirmedTimeIso: time, isCancelled: true }), history);
     assert.deepEqual(schedule({ currentStatus: 'completed', matchTimeIso: time }), history);
 });
 

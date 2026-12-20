@@ -9,7 +9,7 @@ const ts = require('typescript');
 const dir = mkdtempSync(join(tmpdir(), 'gamehubz-behavior-'));
 // series.ts only needs i18n for its labels; the rules under test never call it.
 const i18nStub = 'data:text/javascript,' + encodeURIComponent('export default { t: key => key };');
-for (const name of ['mergeMessages', 'chatHistory', 'chatOutbox', 'chatWorkspace', 'chatReadReceipts', 'singleFlight', 'modalReturn', 'matchPresentation', 'queryPolicy', 'requestGate', 'fetchWithTimeout', 'signalR', 'refreshFailures', 'coalesce', 'delayedNotice', 'series', 'verificationGames']) {
+for (const name of ['mergeMessages', 'chatHistory', 'chatOutbox', 'chatWorkspace', 'chatReadReceipts', 'singleFlight', 'modalReturn', 'matchPresentation', 'matchView', 'tournamentStatus', 'queryPolicy', 'requestGate', 'fetchWithTimeout', 'signalR', 'refreshFailures', 'coalesce', 'delayedNotice', 'series', 'verificationGames']) {
     let { outputText } = ts.transpileModule(readFileSync(join(root, `src/lib/${name}.ts`), 'utf8'), {
         compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2020 },
     });

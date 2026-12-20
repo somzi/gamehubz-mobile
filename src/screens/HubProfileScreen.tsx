@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { getTournamentStatus } from '../lib/tournamentStatus';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { View, Text, ScrollView, Pressable, ActivityIndicator, TextInput, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -457,10 +458,7 @@ export default function HubProfileScreen() {
                             description={tournament.description}
                             // Draft + an opening time = waiting for its scheduled registration; the
                             // card then leads with that time instead of the start date.
-                            status={tournament.status === 3 ? 'live'
-                                : tournament.status === 4 ? 'completed'
-                                : (tournament.status === 0 && tournament.registrationOpensAt) ? 'scheduled'
-                                : 'upcoming'}
+                            status={getTournamentStatus(tournament.status, tournament.registrationOpensAt)}
                             date={(tournament.status === 0 && tournament.registrationOpensAt)
                                 ? formatLocalDateTime(tournament.registrationOpensAt)
                                 : formatDateSafe(tournament.startDate)}

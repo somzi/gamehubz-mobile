@@ -141,7 +141,7 @@ test('inline bracket results supersede a pending GET, release its spinner, and c
         setLoadingBracket: v => { state.loading = v; }, setBracketLoaded: v => { state.loaded = v; },
         setBracketError: v => { state.error = v; }, setFailedRefreshes: fn => { state.failures = fn(state.failures); },
         setStages: v => { state.stages = v; }, setBracketCanManage() {}, setBracketRequireResultApproval() {},
-        queryClient: { cancelQueries: async () => {}, setQueryData() {} }, invalidateTournamentLists() {},
+        queryClient: { cancelQueries: async () => {}, setQueryData() {} }, invalidateTournamentLists() {}, invalidateMatchViews() {},
         refreshBadges() {}, canManage: false,
     };
     const fetch = loadFetcher('src/screens/TournamentDetailsScreen.tsx', 'fetchBracket', bindings);
