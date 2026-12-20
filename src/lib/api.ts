@@ -660,7 +660,8 @@ export const authenticatedFetch = async (url: string, options: RequestInit = {})
             : (error.message || 'Network error');
         return {
             ok: false,
-            status: response ? response.status : 500,
+            // Status 0 distinguishes transport failures from a real server 500.
+            status: response?.status ?? (['ERR_NETWORK', 'ETIMEDOUT', 'ECONNABORTED'].includes(error.code) ? 0 : 500),
             statusText: response ? response.statusText : error.message,
             json: async () => { throw new Error(friendly); },
             text: async () => friendly,

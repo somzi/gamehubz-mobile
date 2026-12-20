@@ -1,16 +1,17 @@
 import { useTranslation } from 'react-i18next';
 import React, { useState, useCallback } from 'react';
-import { View, Text, ScrollView, RefreshControl } from 'react-native';
+import { View, FlatList, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
-import { MatchScheduleCard } from '../components/match/MatchScheduleCard';
+import { ChatWorkspace } from '../lib/chatWorkspace';
+import type { MatchCheckInState } from '../components/match/MatchCheckInPanel';
+import { MatchScheduleCard, MatchScheduleFace } from '../components/match/MatchScheduleCard';
 import { MatchCardSkeleton } from '../components/match/MatchCardSkeleton';
 import { PageHeader } from '../components/layout/PageHeader';
 import { useAuth } from '../context/AuthContext';
 import { useQueryClient } from '@tanstack/react-query';
 import { matchView } from '../lib/matchView';
 import { invalidateMatchViews, invalidateTournamentData } from '../lib/queryPolicy';
-import { useHomeMatches, type MatchOverviewDto } from '../lib/homeMatches';
+import { HOME_MATCHES_KEY, useHomeMatches, type MatchOverviewDto } from '../lib/homeMatches';
 import { PremiumTabs, type PremiumTabItem } from '../components/ui/PremiumTabs';
 import { EmptyState, LoadFailedState } from '../components/ui/EmptyState';
 import { RefreshFailedBanner } from '../components/ui/RefreshFailedBanner';
@@ -19,6 +20,41 @@ import { parseUtcDate } from '../lib/utils';
 import { dateLocale } from '../i18n';
 
 const EMPTY_MATCHES: MatchOverviewDto[] = [];
+
+const matchKey = (match: MatchOverviewDto) => match.id || match.matchId || '';
+
+function cardProps(match: MatchOverviewDto) {
+    return {
+        matchId: matchKey(match),
+        tournamentId: match.tournamentId || '',
+        tournamentName: match.tournamentName,
+        roundName: match.hubName,
+        opponentName: match.opponentName,
+        opponentAvatarUrl: match.opponentAvatarUrl,
+        opponentNickname: match.opponentNickname,
+        userNickname: match.userNickname,
+        status: matchView(match.status, match.scheduledTime ? 'scheduled' : 'pending_availability'),
+        scheduledTime: match.scheduledTime ? parseUtcDate(match.scheduledTime).toLocaleString(dateLocale()) : undefined,
+        scheduledTimeIso: match.scheduledTime,
+        deadline: match.roundDeadline ?? undefined,
+        isRoundLocked: match.isRoundLocked,
+        unreadMessages: match.unreadMessages,
+        bestOf: match.bestOf,
+        checkIn: match.checkIn,
+    };
+}
+
+const MatchRow = React.memo(function MatchRow({ match, open, update }: {
+    match: MatchOverviewDto;
+    open: (match: MatchOverviewDto) => void;
+    update: (id: string, state: MatchCheckInState) => void;
+}) {
+    useTranslation('match');
+    return (
+        <MatchScheduleFace {...cardProps(match)}
+            onPress={() => open(match)} onCheckedIn={next => update(matchKey(match), next)} />
+    );
+});
 
 export default function MyMatchesScreen() {
     const { t } = useTranslation('match');
@@ -31,8 +67,6 @@ export default function MyMatchesScreen() {
     const matchesQuery = useHomeMatches(user?.id);
     const matches = matchesQuery.data ?? EMPTY_MATCHES;
 
-    // Stable: it is handed to every MatchScheduleCard as onMatchUpdate, and the card is memoized —
-    // a fresh function here would invalidate every row on every render and undo the memo entirely.
     // Invalidating the shared key refreshes Home's cards as well.
     const refreshMatches = useCallback(async (tournamentId?: string) => {
         await Promise.all([
@@ -54,13 +88,34 @@ export default function MyMatchesScreen() {
         }
     }, [queryClient]);
 
-    const filteredMatches = matches.filter(m => {
+    const filteredMatches = React.useMemo(() => matches.filter(m => {
         if (activeTab === 'all') return true;
-        if (activeTab === 'pending') return matchView(m.status, m.scheduledTime ? 'scheduled' : 'pending_availability') === 'pending_availability';
-        if (activeTab === 'scheduled') return ['ready_phase', 'scheduled'].includes(matchView(m.status, m.scheduledTime ? 'scheduled' : 'pending_availability'));
-        if (activeTab === 'completed') return matchView(m.status, 'scheduled') === 'completed';
-        return true;
-    });
+        const status = matchView(m.status, m.scheduledTime ? 'scheduled' : 'pending_availability');
+        return activeTab === 'pending' ? status === 'pending_availability'
+            : status === 'ready_phase' || status === 'scheduled';
+    }), [matches, activeTab]);
+
+    // Drafts survive row recycling and switching between matches. A snapshot keeps an
+    // already open result readable even if the server removes the row from Home.
+    const workspaces = React.useMemo(() => new Map<string, ChatWorkspace>(), [user?.id]);
+    const [selection, select] = useState<{
+        owner?: string; match: MatchOverviewDto; workspace: ChatWorkspace;
+    }>();
+    const open = useCallback((match: MatchOverviewDto) => {
+        const id = matchKey(match);
+        const workspace = workspaces.get(id) ?? new ChatWorkspace();
+        workspaces.set(id, workspace);
+        select({ owner: user?.id, match, workspace });
+    }, [user?.id, workspaces]);
+    const selected = selection && selection.owner === user?.id
+        ? matches.find(m => matchKey(m) === matchKey(selection.match)) ?? selection.match : undefined;
+    const update = useCallback((id: string, next: MatchCheckInState) => {
+        queryClient.setQueryData<MatchOverviewDto[]>(HOME_MATCHES_KEY(user?.id), rows =>
+            rows?.map(m => matchKey(m) === id && m.checkIn ? { ...m, checkIn: { ...m.checkIn, ...next } } : m));
+    }, [queryClient, user?.id]);
+    const renderItem = useCallback(({ item }: { item: MatchOverviewDto }) => (
+        <MatchRow match={item} open={open} update={update} />
+    ), [open, update]);
 
     const pendingCount = matches.filter(m => matchView(m.status, m.scheduledTime ? 'scheduled' : 'pending_availability') === 'pending_availability').length;
 
@@ -85,62 +140,44 @@ export default function MyMatchesScreen() {
                 />
             </View>
 
-            <ScrollView
-                className="flex-1 px-4"
-                // MatchScheduleCard renders its match Modal as a child of this list, and RN
-                // negotiates touches over the REACT tree, not the native one — so this ScrollView
-                // sees the taps inside that modal too. Left at the default ('never') it captured
-                // the first tap whenever the keyboard was up, blurred the input and swallowed the
-                // press: every chat message needed two taps on Send. 'handled' lets the tap reach
-                // its target, exactly like the friends DM list.
+            <FlatList
+                className="flex-1"
+                data={filteredMatches}
+                keyExtractor={matchKey}
+                renderItem={renderItem}
+                initialNumToRender={6}
+                maxToRenderPerBatch={6}
+                windowSize={5}
                 keyboardShouldPersistTaps="handled"
                 refreshControl={<RefreshControl refreshing={isPulling} onRefresh={onRefresh} tintColor={COLORS.primary} />}
-                contentContainerStyle={{ paddingBottom: 40 }}
-            >
-                <View className="gap-3">
-                    {matchesQuery.isError && matches.length > 0 && (
-                        <RefreshFailedBanner onRetry={refreshMatches} retrying={matchesQuery.isFetching} />
-                    )}
-                    {matchesQuery.isPending ? (
-                        <>
-                            <MatchCardSkeleton />
-                            <MatchCardSkeleton />
-                            <MatchCardSkeleton />
-                        </>
-                    ) : matchesQuery.isError && matches.length === 0 ? (
-                        <LoadFailedState onRetry={refreshMatches} retrying={matchesQuery.isFetching} />
-                    ) : filteredMatches.length > 0 ? (
-                        filteredMatches.map((match) => (
-                            <MatchScheduleCard
-                                key={match.id || match.matchId}
-                                matchId={match.id || match.matchId || ''}
-                                tournamentId={match.tournamentId || ''}
-                                tournamentName={match.tournamentName}
-                                roundName={match.hubName}
-                                opponentName={match.opponentName}
-                                opponentAvatarUrl={match.opponentAvatarUrl}
-                                status={matchView(match.status, match.scheduledTime ? 'scheduled' : 'pending_availability')}
-                                // parseUtcDate, not new Date(): backend timestamps carry no Z, so
-                                // raw parsing read the UTC clock as local and showed a shifted time.
-                                scheduledTime={match.scheduledTime ? parseUtcDate(match.scheduledTime).toLocaleString(dateLocale()) : undefined}
-                                scheduledTimeIso={match.scheduledTime}
-                                deadline={match.roundDeadline ?? undefined}
-                                onMatchUpdate={refreshMatches}
-                                isRoundLocked={match.isRoundLocked}
-                                unreadMessages={match.unreadMessages}
-                                bestOf={match.bestOf}
-                                checkIn={match.checkIn}
-                            />
-                        ))
-                    ) : (
-                        <EmptyState
-                            icon="game-controller-outline"
-                            title={t('myMatches.noneFound')}
-                            description={t('myMatches.noneFoundHint')}
-                        />
-                    )}
-                </View>
-            </ScrollView>
+                contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40, gap: 12 }}
+                ListHeaderComponent={matchesQuery.isError && matches.length > 0
+                    ? <RefreshFailedBanner onRetry={refreshMatches} retrying={matchesQuery.isFetching} /> : null}
+                ListEmptyComponent={matchesQuery.isPending ? (
+                    <View className="gap-3">
+                        <MatchCardSkeleton />
+                        <MatchCardSkeleton />
+                        <MatchCardSkeleton />
+                    </View>
+                ) : matchesQuery.isError && matches.length === 0 ? (
+                    <LoadFailedState onRetry={refreshMatches} retrying={matchesQuery.isFetching} />
+                ) : (
+                    <EmptyState
+                        icon="game-controller-outline"
+                        title={t('myMatches.noneFound')}
+                        description={t('myMatches.noneFoundHint')}
+                    />
+                )}
+            />
+            {selected && (
+                <MatchScheduleCard
+                    key={matchKey(selected)}
+                    {...cardProps(selected)}
+                    sheetRequest={selection}
+                    onCheckInChange={next => update(matchKey(selected), next)}
+                    onMatchUpdate={refreshMatches}
+                />
+            )}
         </SafeAreaView>
     );
 }

@@ -1,3 +1,4 @@
+import { canRefreshHome } from './queryRetry';
 import { useQuery } from '@tanstack/react-query';
 import { authenticatedFetch, ENDPOINTS } from './api';
 
@@ -41,9 +42,9 @@ export interface MatchOverviewDto {
 
 export const HOME_MATCHES_KEY = (userId: string | undefined) => ['home-matches', userId] as const;
 
-export async function fetchHomeMatches(userId: string): Promise<MatchOverviewDto[]> {
-    const response = await authenticatedFetch(ENDPOINTS.GET_USER_HOME_MATCHES(userId));
-    if (!response.ok) throw new Error(`GET_USER_HOME_MATCHES failed: ${response.status}`);
+export async function fetchHomeMatches(userId: string, signal?: AbortSignal): Promise<MatchOverviewDto[]> {
+    const response = await authenticatedFetch(ENDPOINTS.GET_USER_HOME_MATCHES(userId), { signal });
+    if (!response.ok) throw Object.assign(new Error(`GET_USER_HOME_MATCHES failed: ${response.status}`), { status: response.status });
     const data: any[] = await response.json();
     return data.map((m) => ({
         id: m.id || m.Id,
@@ -80,11 +81,20 @@ export async function fetchHomeMatches(userId: string): Promise<MatchOverviewDto
 export function useHomeMatches(userId: string | undefined) {
     return useQuery<MatchOverviewDto[]>({
         queryKey: HOME_MATCHES_KEY(userId),
-        queryFn: () => fetchHomeMatches(userId!),
+        queryFn: ({ client, queryKey, signal }) => {
+            if (__DEV__) {
+                const state = client.getQueryState(queryKey);
+                console.debug('[home-matches]', state?.isInvalidated ? 'invalidated' : state?.dataUpdatedAt ? 'refresh' : 'open',
+                    { attempt: (state?.fetchFailureCount ?? 0) + 1 });
+            }
+            return fetchHomeMatches(userId!, signal);
+        },
         enabled: !!userId,
         staleTime: 30_000,
         // Respect staleTime — 'always' would ignore it and re-hit the API on every remount,
         // defeating the instant tab swap.
-        refetchOnMount: true,
+        retryOnMount: canRefreshHome,
+        refetchOnMount: canRefreshHome,
+        refetchOnReconnect: canRefreshHome,
     });
 }

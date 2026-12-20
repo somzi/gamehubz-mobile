@@ -1,6 +1,7 @@
 import { useCallback, useRef } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { hashKey, useQueryClient, type QueryKey } from '@tanstack/react-query';
+import { canRefreshHome } from '../lib/queryRetry';
 import { DETAIL_STALE_MS, shouldRefreshOnFocus } from '../lib/queryPolicy';
 
 interface Options {
@@ -41,7 +42,9 @@ export function useRefetchOnFocusIfStale(
             const state = latest.options.queryKey
                 ? client.getQueryState(latest.options.queryKey)
                 : { dataUpdatedAt: latest.dataUpdatedAt, fetchStatus: latest.options.isFetching ? 'fetching' : 'idle' };
+            if (latest.options.queryKey?.[0] === 'home-matches' && state && 'status' in state && !canRefreshHome({ state })) return;
             if (shouldRefreshOnFocus(state, staleMs)) {
+                if (latest.options.queryKey?.[0] === 'home-matches' && __DEV__) console.debug('[home-matches] focus');
                 latest.refetch({ cancelRefetch: false });
             }
             // Cache updates are not another focus event. A failed refresh must not restart

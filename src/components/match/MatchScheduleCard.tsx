@@ -72,6 +72,9 @@ import { afterScreenTransition, useModalHandoff } from '../../lib/modalHandoff';
 type MatchStatus = 'pending_availability' | 'scheduled' | 'ready_phase' | 'completed';
 
 interface MatchScheduleCardProps {
+    /** A new request opens the one shared My Matches sheet, even for the same match. */
+    sheetRequest?: { workspace: ChatWorkspace };
+    onCheckInChange?: (next: MatchCheckInState) => void;
     matchId: string;
     tournamentId: string;
     tournamentName: string;
@@ -135,6 +138,7 @@ const formatKickOffDate = (d: Date) =>
  * the memoized `MatchScheduleCard`, not this.
  */
 function MatchScheduleCardBase({
+    sheetRequest, onCheckInChange,
     matchId,
     tournamentId,
     tournamentName,
@@ -150,7 +154,6 @@ function MatchScheduleCardBase({
     scheduledTimeIso,
     opponentAvailability: initialOpponentAvailability = [],
     onMatchUpdate,
-    onPress,
     variant = 'default',
     isRoundLocked = false,
     unreadMessages = 0,
@@ -164,14 +167,11 @@ function MatchScheduleCardBase({
     const requests = useRequestGate(matchId);
     // Native Modal unmounts its children on close. A profile trip keeps this card alive,
     // so it owns the draft and outbox until the match itself leaves the list.
-    const chatWorkspace = React.useMemo(() => new ChatWorkspace(), [matchId]);
+    const chatWorkspace = React.useMemo(() => sheetRequest?.workspace ?? new ChatWorkspace(), [matchId, sheetRequest?.workspace]);
     const insets = useSafeAreaInsets();
 
-    // The shared chat updates the cached unread count after the read succeeds.
-    // New badge pushes refetch it, so later unread messages appear again.
-    const showUnreadBadge = unreadMessages > 0 && initialStatus !== 'completed';
-
-    const [modalVisible, setModalVisible] = useState(false);
+    const [modalVisible, setModalVisible] = useState(!!sheetRequest);
+    useEffect(() => { if (sheetRequest) setModalVisible(true); }, [sheetRequest]);
 
     // The modal root already pads the safe-area bottom, so the content only has to be
     // lifted by the rest of the keyboard. Measured on both platforms — see the hook for
@@ -206,7 +206,6 @@ function MatchScheduleCardBase({
     // Slots state
     const [mySlots, setMySlots] = useState<string[]>([]);
     const [opponentSlots, setOpponentSlots] = useState<string[]>(initialOpponentAvailability);
-    const [isLoadingAvailability, setIsLoadingAvailability] = useState(false);
 
     // Result reporting state
     const [homeScore, setHomeScore] = useState('');
@@ -451,60 +450,10 @@ function MatchScheduleCardBase({
         setLocalDeadline(deadline);
     }, [deadline]);
 
-    const fetchAvailability = async () => {
-        const isCurrent = requests.begin('fetchAvailability');
-        if (!user?.id || !matchId) return;
-        setIsLoadingAvailability(true);
-        try {
-            const response = await authenticatedFetch(ENDPOINTS.GET_MATCH_AVAILABILITY(matchId, user.id));
-            if (!isCurrent()) return;
-            if (response.ok) {
-                const data = await response.json();
-            if (!isCurrent()) return;
-                if (data.mySlots) setMySlots(data.mySlots);
-                if (data.opponentSlots) setOpponentSlots(data.opponentSlots);
-                if (data.matchDeadline) {
-                    setLocalDeadline(data.matchDeadline);
-                }
-                if (data.confirmedTime) {
-                    // parseUtcDate, not new Date(): the backend serializes without a Z suffix,
-                    // so raw parsing reads the UTC clock as local and shifts the time.
-                    const confirmedDate = parseUtcDate(data.confirmedTime);
-                    setMatchTime(confirmedDate.toLocaleString(dateLocale()));
-                    setMatchTimeIso(data.confirmedTime);
-                    setCurrentStatus('scheduled');
-                }
-            }
-        } catch (error) {
-            if (!isCurrent()) return;
-            console.error('Error fetching availability:', error);
-        } finally {
-            if (!isCurrent()) return;
-            setIsLoadingAvailability(false);
-        }
-    };
-
-    const fetchStreams = async () => {
-        const isCurrent = requests.begin('fetchStreams');
-        if (!matchId) return;
-        try {
-            const response = await authenticatedFetch(ENDPOINTS.GET_MATCH_STREAMS(matchId));
-            if (!isCurrent()) return;
-            if (response.ok) {
-                const data = await response.json();
-            if (!isCurrent()) return;
-                setStreams(Array.isArray(data) ? data : []);
-            }
-        } catch (error) {
-            if (!isCurrent()) return;
-            console.error('Error fetching streams:', error);
-        }
-    };
-
     // The details said the match is over while the list still shows it as open — see the read below.
     const settledWhileOpen = useRef(false);
     const detailsRead = React.useMemo(() => createSingleFlight<string | null>(), [matchId]);
-    const fetchDbHomeUserId = (force = false): Promise<string | null> => detailsRead(async () => {
+    const fetchDbHomeUserId = (force = false, opening = false): Promise<string | null> => detailsRead(async () => {
         const isCurrent = requests.begin('fetchDbHomeUserId');
         if (!matchId) {
             // Nothing to wait for, and the gate below must not strand the form behind a spinner:
@@ -514,16 +463,39 @@ function MatchScheduleCardBase({
             return null;
         }
         try {
-            const response = await authenticatedFetch(ENDPOINTS.GET_MATCH_DETAILS(matchId));
+            // Only opening needs the composite payload. Polling and score checks stay lean
+            // and cannot overwrite slots being edited in the calendar.
+            const response = await authenticatedFetch(opening
+                ? ENDPOINTS.GET_MATCH_DETAILS_FULL(matchId)
+                : ENDPOINTS.GET_MATCH_DETAILS(matchId));
             if (!isCurrent()) return null;
             if (response.ok) {
-                const data = await response.json();
+                const payload = await response.json();
                 if (!isCurrent()) return null;
+                const data = opening ? payload.details ?? payload.Details : payload;
                 // A cached Home card may outlive a cancellation. Retire it without offering a report.
                 if (Number(data.tournamentStatus ?? data.TournamentStatus) === 5) {
                     setModalVisible(false);
                     onMatchUpdate?.(tournamentId);
                     return null;
+                }
+
+                if (opening) {
+                    const streams = payload.streams ?? payload.Streams;
+                    setStreams(Array.isArray(streams) ? streams : []);
+                    const availability = payload.availability ?? payload.Availability;
+                    if (availability) {
+                        setMySlots(availability.mySlots ?? availability.MySlots ?? []);
+                        setOpponentSlots(availability.opponentSlots ?? availability.OpponentSlots ?? []);
+                        const deadline = availability.matchDeadline ?? availability.MatchDeadline;
+                        if (deadline) setLocalDeadline(deadline);
+                        const confirmed = availability.confirmedTime ?? availability.ConfirmedTime;
+                        if (confirmed) {
+                            setMatchTime(parseUtcDate(confirmed).toLocaleString(dateLocale()));
+                            setMatchTimeIso(confirmed);
+                            if (initialStatus === 'pending_availability') setCurrentStatus('scheduled');
+                        }
+                    }
                 }
 
                 // For a team sub-match, GET_MATCH_DETAILS returns the whole team-match DTO,
@@ -616,7 +588,7 @@ function MatchScheduleCardBase({
 
                 // Ready check. The setting is tournament-wide (parent DTO on a team tie); the
                 // state belongs to the individual game, which is what this card shows.
-                const checkInSource = data.homeCheckedInOn !== undefined || data.checkInDeadline !== undefined
+                const checkInSource = !(data.subMatches || data.SubMatches)
                     ? data
                     : (data.subMatches || data.SubMatches || []).find(
                         (s: any) => (s.matchId || s.MatchId || '').toLowerCase() === (matchId || '').toLowerCase()
@@ -787,19 +759,8 @@ function MatchScheduleCardBase({
             return;
         }
 
-        if (currentStatus === 'pending_availability') {
-            fetchAvailability();
-        }
-
-        // Fetch DB home/away roles so we can correctly map scores on submit AND so the chat
-        // can tell participants from admins (admin messages get a badge + their own avatar,
-        // never the opponent's). Needed in every state the chat is viewable, including completed.
-        fetchDbHomeUserId();
-
-        // Stream availability — relevant once a match is scheduled, in ready phase, or completed (replay).
-        if (currentStatus === 'scheduled' || currentStatus === 'ready_phase' || currentStatus === 'completed') {
-            fetchStreams();
-        }
+        // Supersede a read left over from an earlier opening.
+        void fetchDbHomeUserId(true, true);
     }, [modalVisible, matchId]); // Removed currentStatus from dependencies to prevent re-fetching on status changes
 
     // What the opponent does reaches this sheet without this user touching anything: a result
@@ -1189,181 +1150,18 @@ function MatchScheduleCardBase({
         );
     }
 
-    const tone = FACE_TONES[currentStatus];
-    // The kick-off sits at the foot of the card, on the line above the deadline. A match with no
-    // agreed time has none to show, which is exactly why it sits under Needs Attention; "Agreed
-    // outside the app" is booked but has no time to print, so its line under the name says so.
-    const kickOff = matchTimeIso ? parseUtcDate(matchTimeIso) : null;
-    const hasKickOff = !!kickOff && !isNaN(kickOff.getTime());
-    const kickOffClock = kickOff && hasKickOff ? formatKickOffClock(kickOff) : null;
-    const kickOffDate = kickOff && hasKickOff ? formatKickOffDate(kickOff) : null;
-    const deadlineDate = localDeadline && localDeadline !== 'TBD' ? parseUtcDate(localDeadline) : null;
-    const hasDeadline = !!deadlineDate && !isNaN(deadlineDate.getTime());
-
     return (
         <>
-            <PressableScale
-                onPress={() => setModalVisible(true)}
-                pressedScale={0.98}
-                accessibilityRole="button"
-                accessibilityLabel={[
-                    `vs ${opponentName}`,
-                    isSetAvailability ? t('card.setAvailability') : [kickOffDate, kickOffClock].filter(Boolean).join(' '),
-                    tournamentName,
-                    roundName,
-                ].filter(Boolean).join('. ')}
-            >
-                <RaisedCard style={{ overflow: 'hidden' }}>
-                    {/* The section's colour lights the card from its left edge: a soft wash and a
-                        glowing rail. */}
-                    <LinearGradient
-                        pointerEvents="none"
-                        colors={[tone.accent + '1A', 'transparent']}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 0.65, y: 0 }}
-                        style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
-                    />
-                    <View
-                        pointerEvents="none"
-                        style={{
-                            position: 'absolute',
-                            left: 0,
-                            top: 12,
-                            bottom: 12,
-                            width: 3,
-                            backgroundColor: tone.accent,
-                            borderTopRightRadius: 3,
-                            borderBottomRightRadius: 3,
-                            shadowColor: tone.accent,
-                            shadowOpacity: 0.8,
-                            shadowRadius: 8,
-                            shadowOffset: { width: 0, height: 0 },
-                        }}
-                    />
-
-                    <View style={{ paddingLeft: 16, paddingRight: 14, paddingVertical: 12 }}>
-                        {/* Where: the hub top-left in the section's colour, the tournament top-right.
-                            Neither has a fixed share of the row: when both don't fit, each gives way in
-                            proportion to its length and its text shrinks a little before it is cut. */}
-                        <View className="flex-row items-center justify-between" style={{ gap: 10 }}>
-                            <View className="shrink flex-row items-center" style={{ gap: 6 }}>
-                                <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: tone.accent }} />
-                                <Text
-                                    className="shrink text-[10.5px] font-black uppercase tracking-[1.5px]"
-                                    style={{ color: tone.text }}
-                                    numberOfLines={1}
-                                    adjustsFontSizeToFit
-                                    minimumFontScale={0.7}
-                                >
-                                    {roundName}
-                                </Text>
-                            </View>
-                            <View className="shrink flex-row items-center" style={{ gap: 4 }}>
-                                <Ionicons name="trophy" size={11} color={COLORS.slate400} />
-                                <Text
-                                    className="shrink text-[11px] font-bold text-slate-300"
-                                    numberOfLines={1}
-                                    adjustsFontSizeToFit
-                                    minimumFontScale={0.7}
-                                >
-                                    {tournamentName}
-                                </Text>
-                            </View>
-                        </View>
-
-                        {/* Who, and when */}
-                        <View className="flex-row items-center" style={{ marginTop: 9, gap: 11 }}>
-                            <View
-                                style={{
-                                    borderRadius: 999,
-                                    padding: 1.5,
-                                    borderWidth: 1,
-                                    borderColor: tone.accent + '66',
-                                    shadowColor: tone.accent,
-                                    shadowOpacity: 0.35,
-                                    shadowRadius: 8,
-                                    shadowOffset: { width: 0, height: 0 },
-                                }}
-                            >
-                                <PlayerAvatar src={opponentAvatarUrl} name={opponentName} size="md" className="border-0" />
-                            </View>
-
-                            <View className="flex-1 min-w-0">
-                                <View className="flex-row items-baseline" style={{ gap: 6 }}>
-                                    <Text className="text-[11px] font-black uppercase tracking-[1px]" style={{ color: tone.text }}>
-                                        vs
-                                    </Text>
-                                    {/* Same size as the tournament title on the Highlights card — one type
-                                        scale for the headline of every Home card. A long name shrinks to
-                                        fit before it is cut. */}
-                                    <Text
-                                        className="flex-1 text-[17px] leading-[22px] font-black text-white tracking-tight"
-                                        numberOfLines={1}
-                                        adjustsFontSizeToFit
-                                        minimumFontScale={0.7}
-                                    >
-                                        {opponentName}
-                                    </Text>
-                                </View>
-
-                                {isSetAvailability ? (
-                                    <Text className="text-[12px] font-bold mt-1" style={{ color: tone.text }} numberOfLines={1}>
-                                        {t('card.setAvailability')}
-                                    </Text>
-                                ) : !hasKickOff && !!matchTime ? (
-                                    <Text className="text-[12px] font-semibold text-slate-400 mt-1" numberOfLines={1}>
-                                        {matchTime}
-                                    </Text>
-                                ) : null}
-                            </View>
-
-                            {/* Unread chat, as information only: the whole card opens the match. */}
-                            {showUnreadBadge && (
-                                <View className="flex-row items-center h-5 px-[7px] rounded-full bg-destructive" style={{ gap: 3 }}>
-                                    <Ionicons name="chatbubble" size={9} color={COLORS.foreground} />
-                                    <Text style={TABULAR} className="text-[10px] font-black text-white">
-                                        {unreadMessages > 99 ? '99+' : unreadMessages}
-                                    </Text>
-                                </View>
-                            )}
-
-                            {/* The whole card opens the match — same cue as the Highlights cards below. */}
-                            <Ionicons name="chevron-forward" size={16} color={COLORS.slate600} />
-                        </View>
-
-                        {/* Ready check, when this match is running one. Sits above the deadline
-                            strip: "confirm in the next 6 minutes" outranks "the round ends on
-                            Sunday". The button lives inside the card's Pressable — RN gives the
-                            inner press priority, so tapping Ready doesn't also open the match. */}
-                        {/* Gated on the deadline exactly like the panel: the backend nulls it once the
-                            match is no longer Scheduled or the check was already ruled, and without
-                            one the bar would show a live "your turn" button the server refuses. */}
-                        {currentStatus !== 'completed' && !!checkInState.checkInDeadline && (
-                            <MatchCheckInBar
-                                matchId={matchId}
-                                enabled={checkInEnabled}
-                                scheduledTimeIso={matchTimeIso}
-                                state={checkInState}
-                                isHome={checkInSide}
-                                onCheckedIn={setCheckInState}
-                                className="mt-2.5"
-                            />
-                        )}
-
-                        {/* When it's played and when it's due, one quiet line each under a shared
-                            hairline. The deadline only lived inside the modal, so nothing on a list
-                            told a player which open match was about to time out; it means nothing
-                            once the match is played. Neither line renders without its time. */}
-                        {(hasKickOff || (currentStatus !== 'completed' && hasDeadline)) && (
-                            <View className="mt-2 pt-2 border-t border-white/[0.06]" style={{ gap: 5 }}>
-                                <MatchTimeBar matchTimeIso={matchTimeIso} iconColor={tone.accent} />
-                                {currentStatus !== 'completed' && <MatchDeadlineBar deadline={localDeadline} />}
-                            </View>
-                        )}
-                    </View>
-                </RaisedCard>
-            </PressableScale>
-
+            {!sheetRequest && (
+                <MatchScheduleFace
+                    matchId={matchId} tournamentId={tournamentId} tournamentName={tournamentName}
+                    roundName={roundName} opponentName={opponentName} opponentAvatarUrl={opponentAvatarUrl}
+                    status={currentStatus} scheduledTime={matchTime} scheduledTimeIso={matchTimeIso}
+                    deadline={localDeadline} unreadMessages={unreadMessages}
+                    checkIn={{ ...checkInState, enabled: checkInEnabled, isHome: checkInSide }}
+                    onCheckedIn={setCheckInState} onPress={() => setModalVisible(true)}
+                />
+            )}
             {renderModal()}
         </>
     );
@@ -1575,7 +1373,7 @@ function MatchScheduleCardBase({
                                     >
                                         {currentStatus === 'pending_availability' && !resultWaiting && (
                                             <View className="flex-1">
-                                                {!detailsLoaded || isLoadingAvailability ? (
+                                                {!detailsLoaded ? (
                                                     <View
                                                         className="flex-1 items-center justify-center py-10"
                                                         accessibilityRole="progressbar"
@@ -1673,7 +1471,7 @@ function MatchScheduleCardBase({
                                                         isHome={checkInSide}
                                                         homeLabel={dbHomeUsername || t('checkIn.homeSide')}
                                                         awayLabel={dbAwayUsername || t('checkIn.awaySide')}
-                                                        onCheckedIn={setCheckInState}
+                                                        onCheckedIn={next => { setCheckInState(next); onCheckInChange?.(next); }}
                                                     />
                                                 )}
 
@@ -2325,17 +2123,192 @@ function MatchScheduleCardBase({
     }
 }
 
-/**
- * The card is rendered once per row on Home and My Matches, and it is a heavy component — dozens
- * of pieces of state, its own modal, its own SignalR connection. Without this wrapper every
- * unrelated Home state change (a badge tick, a collapsed section, a tab-focus refetch) re-rendered
- * every card's whole tree.
- *
- * Both call sites were already written for it — stable `onMatchUpdate` callbacks, the `checkIn`
- * object built once in the normalizer, everything else a primitive — and their comments say
- * "so MatchScheduleCard's React.memo actually skips". The memo itself was simply never added, so
- * all of that care bought nothing. It does now.
- */
+/** Virtualized rows own no modal, badge subscription or chat connection. */
+export const MatchScheduleFace = React.memo(function MatchScheduleFace({
+    matchId, tournamentName, roundName, opponentName, opponentAvatarUrl,
+    status: currentStatus, scheduledTime: matchTime, scheduledTimeIso, deadline: localDeadline,
+    unreadMessages = 0, checkIn, onPress, onCheckedIn,
+}: MatchScheduleCardProps & { onCheckedIn: (next: MatchCheckInState) => void }) {
+    const { t } = useTranslation('match');
+    const isSetAvailability = currentStatus === 'pending_availability';
+    const matchTimeIso = scheduledTimeIso ?? undefined;
+    const showUnreadBadge = unreadMessages > 0 && currentStatus !== 'completed';
+    const tone = FACE_TONES[currentStatus];
+    // The kick-off sits at the foot of the card, on the line above the deadline. A match with no
+    // agreed time has none to show, which is exactly why it sits under Needs Attention; "Agreed
+    // outside the app" is booked but has no time to print, so its line under the name says so.
+    const kickOff = matchTimeIso ? parseUtcDate(matchTimeIso) : null;
+    const hasKickOff = !!kickOff && !isNaN(kickOff.getTime());
+    const kickOffClock = kickOff && hasKickOff ? formatKickOffClock(kickOff) : null;
+    const kickOffDate = kickOff && hasKickOff ? formatKickOffDate(kickOff) : null;
+    const deadlineDate = localDeadline && localDeadline !== 'TBD' ? parseUtcDate(localDeadline) : null;
+    const hasDeadline = !!deadlineDate && !isNaN(deadlineDate.getTime());
+
+    return (
+        <PressableScale
+            onPress={onPress}
+            pressedScale={0.98}
+            accessibilityRole="button"
+            accessibilityLabel={[
+                `vs ${opponentName}`,
+                isSetAvailability ? t('card.setAvailability') : [kickOffDate, kickOffClock].filter(Boolean).join(' '),
+                tournamentName,
+                roundName,
+            ].filter(Boolean).join('. ')}
+        >
+            <RaisedCard style={{ overflow: 'hidden' }}>
+                {/* The section's colour lights the card from its left edge: a soft wash and a
+                    glowing rail. */}
+                <LinearGradient
+                    pointerEvents="none"
+                    colors={[tone.accent + '1A', 'transparent']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 0.65, y: 0 }}
+                    style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+                />
+                <View
+                    pointerEvents="none"
+                    style={{
+                        position: 'absolute',
+                        left: 0,
+                        top: 12,
+                        bottom: 12,
+                        width: 3,
+                        backgroundColor: tone.accent,
+                        borderTopRightRadius: 3,
+                        borderBottomRightRadius: 3,
+                        shadowColor: tone.accent,
+                        shadowOpacity: 0.8,
+                        shadowRadius: 8,
+                        shadowOffset: { width: 0, height: 0 },
+                    }}
+                />
+
+                <View style={{ paddingLeft: 16, paddingRight: 14, paddingVertical: 12 }}>
+                    {/* Where: the hub top-left in the section's colour, the tournament top-right.
+                        Neither has a fixed share of the row: when both don't fit, each gives way in
+                        proportion to its length and its text shrinks a little before it is cut. */}
+                    <View className="flex-row items-center justify-between" style={{ gap: 10 }}>
+                        <View className="shrink flex-row items-center" style={{ gap: 6 }}>
+                            <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: tone.accent }} />
+                            <Text
+                                className="shrink text-[10.5px] font-black uppercase tracking-[1.5px]"
+                                style={{ color: tone.text }}
+                                numberOfLines={1}
+                                adjustsFontSizeToFit
+                                minimumFontScale={0.7}
+                            >
+                                {roundName}
+                            </Text>
+                        </View>
+                        <View className="shrink flex-row items-center" style={{ gap: 4 }}>
+                            <Ionicons name="trophy" size={11} color={COLORS.slate400} />
+                            <Text
+                                className="shrink text-[11px] font-bold text-slate-300"
+                                numberOfLines={1}
+                                adjustsFontSizeToFit
+                                minimumFontScale={0.7}
+                            >
+                                {tournamentName}
+                            </Text>
+                        </View>
+                    </View>
+
+                    {/* Who, and when */}
+                    <View className="flex-row items-center" style={{ marginTop: 9, gap: 11 }}>
+                        <View
+                            style={{
+                                borderRadius: 999,
+                                padding: 1.5,
+                                borderWidth: 1,
+                                borderColor: tone.accent + '66',
+                                shadowColor: tone.accent,
+                                shadowOpacity: 0.35,
+                                shadowRadius: 8,
+                                shadowOffset: { width: 0, height: 0 },
+                            }}
+                        >
+                            <PlayerAvatar src={opponentAvatarUrl} name={opponentName} size="md" className="border-0" />
+                        </View>
+
+                        <View className="flex-1 min-w-0">
+                            <View className="flex-row items-baseline" style={{ gap: 6 }}>
+                                <Text className="text-[11px] font-black uppercase tracking-[1px]" style={{ color: tone.text }}>
+                                    vs
+                                </Text>
+                                {/* Same size as the tournament title on the Highlights card — one type
+                                    scale for the headline of every Home card. A long name shrinks to
+                                    fit before it is cut. */}
+                                <Text
+                                    className="flex-1 text-[17px] leading-[22px] font-black text-white tracking-tight"
+                                    numberOfLines={1}
+                                    adjustsFontSizeToFit
+                                    minimumFontScale={0.7}
+                                >
+                                    {opponentName}
+                                </Text>
+                            </View>
+
+                            {isSetAvailability ? (
+                                <Text className="text-[12px] font-bold mt-1" style={{ color: tone.text }} numberOfLines={1}>
+                                    {t('card.setAvailability')}
+                                </Text>
+                            ) : !hasKickOff && !!matchTime ? (
+                                <Text className="text-[12px] font-semibold text-slate-400 mt-1" numberOfLines={1}>
+                                    {matchTime}
+                                </Text>
+                            ) : null}
+                        </View>
+
+                        {/* Unread chat, as information only: the whole card opens the match. */}
+                        {showUnreadBadge && (
+                            <View className="flex-row items-center h-5 px-[7px] rounded-full bg-destructive" style={{ gap: 3 }}>
+                                <Ionicons name="chatbubble" size={9} color={COLORS.foreground} />
+                                <Text style={TABULAR} className="text-[10px] font-black text-white">
+                                    {unreadMessages > 99 ? '99+' : unreadMessages}
+                                </Text>
+                            </View>
+                        )}
+
+                        {/* The whole card opens the match — same cue as the Highlights cards below. */}
+                        <Ionicons name="chevron-forward" size={16} color={COLORS.slate600} />
+                    </View>
+
+                    {/* Ready check, when this match is running one. Sits above the deadline
+                        strip: "confirm in the next 6 minutes" outranks "the round ends on
+                        Sunday". The button lives inside the card's Pressable — RN gives the
+                        inner press priority, so tapping Ready doesn't also open the match. */}
+                    {/* Gated on the deadline exactly like the panel: the backend nulls it once the
+                        match is no longer Scheduled or the check was already ruled, and without
+                        one the bar would show a live "your turn" button the server refuses. */}
+                    {currentStatus !== 'completed' && !!checkIn?.checkInDeadline && (
+                        <MatchCheckInBar
+                            matchId={matchId}
+                            enabled={!!checkIn.enabled}
+                            scheduledTimeIso={matchTimeIso}
+                            state={checkIn}
+                            isHome={checkIn.isHome ?? null}
+                            onCheckedIn={onCheckedIn}
+                            className="mt-2.5"
+                        />
+                    )}
+
+                    {/* When it's played and when it's due, one quiet line each under a shared
+                        hairline. The deadline only lived inside the modal, so nothing on a list
+                        told a player which open match was about to time out; it means nothing
+                        once the match is played. Neither line renders without its time. */}
+                    {(hasKickOff || (currentStatus !== 'completed' && hasDeadline)) && (
+                        <View className="mt-2 pt-2 border-t border-white/[0.06]" style={{ gap: 5 }}>
+                            <MatchTimeBar matchTimeIso={matchTimeIso} iconColor={tone.accent} />
+                            {currentStatus !== 'completed' && <MatchDeadlineBar deadline={localDeadline} />}
+                        </View>
+                    )}
+                </View>
+            </RaisedCard>
+        </PressableScale>
+    );
+});
+
 export const MatchScheduleCard = React.memo(MatchScheduleCardBase);
 
 interface ModalTabButtonProps {

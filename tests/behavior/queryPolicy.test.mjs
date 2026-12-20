@@ -10,6 +10,38 @@ const require = createRequire(new URL('../../package.json', import.meta.url));
 const { QueryClient, InfiniteQueryObserver, QueryObserver, hashKey, dehydrate } = require('@tanstack/react-query');
 const ts = require('typescript');
 const policy = await load('queryPolicy');
+const retryPolicy = await load('queryRetry');
+const { retryQuery, canRefreshHome } = retryPolicy;
+
+test('Home retries transport and gateway errors once, preserves cached rows on a 500 and permits manual recovery', async () => {
+    for (const [status, attempts] of [[400, 1], [401, 1], [404, 1], [429, 1], [500, 1], [0, 2], [502, 2], [503, 2], [504, 2]]) {
+        const client = new QueryClient();
+        const key = ['home-matches', 'user'];
+        let calls = 0;
+        const error = Object.assign(new Error('failed'), { status });
+        const options = {
+            queryKey: key, retry: retryQuery, retryDelay: 0,
+            retryOnMount: canRefreshHome, refetchOnMount: canRefreshHome,
+            queryFn: async () => { calls++; throw error; },
+        };
+        try {
+            client.setQueryData(key, ['cached']);
+            await assert.rejects(client.fetchQuery(options), error);
+            assert.equal(calls, attempts, 'HTTP ' + status);
+            assert.deepEqual(client.getQueryData(key), ['cached']);
+            const observer = new QueryObserver(client, options);
+            const stop = observer.subscribe(() => {});
+            assert.equal(calls, attempts, 'remount during cooldown');
+            observer.setOptions({ ...options, queryFn: async () => ['recovered'] });
+            await observer.refetch();
+            assert.deepEqual(client.getQueryData(key), ['recovered']);
+            stop();
+        } finally { client.clear(); }
+    }
+    assert.equal(retryQuery(0, new Error('business rule')), false);
+    assert.equal(retryQuery(0, Object.assign(new Error(), { code: 'ERR_CANCELED' })), false);
+    assert.equal(canRefreshHome({ state: { status: 'error', errorUpdatedAt: Date.now() - 60_000 } }), true);
+});
 const { createRequestGate } = await load('requestGate');
 const { withRefreshResult } = await load('refreshFailures');
 const { DETAIL_STALE_MS, LIST_STALE_MS, shouldRefreshOnFocus, fetchTournamentResource,
@@ -139,6 +171,7 @@ function focusHarness(client) {
         } };
         if (name === '@tanstack/react-query') return { useQueryClient: () => client, hashKey };
         if (name === '../lib/queryPolicy') return policy;
+        if (name === '../lib/queryRetry') return retryPolicy;
         throw Error(name);
     }, exports);
     return {

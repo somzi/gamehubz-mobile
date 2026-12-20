@@ -17,6 +17,7 @@ import { MatchScheduleCard } from '../components/match/MatchScheduleCard';
 import { useAuth } from '../context/AuthContext';
 import { authenticatedFetch, ENDPOINTS } from '../lib/api';
 import { PlayerAvatar } from '../components/ui/PlayerAvatar';
+import { RefreshFailedBanner } from '../components/ui/RefreshFailedBanner';
 import { EmptyState, LoadFailedState } from '../components/ui/EmptyState';
 import { NotificationBell } from '../components/ui/NotificationBell';
 import { RaisedCard } from '../components/ui/RaisedCard';
@@ -264,6 +265,9 @@ export default function HomeScreen() {
                 </View>
 
                 <View className="px-5">
+                    {homeMatchesQuery.isError && allMatches.length > 0 && (
+                        <RefreshFailedBanner className="mb-3" onRetry={() => homeMatchesQuery.refetch()} retrying={homeMatchesQuery.isFetching} />
+                    )}
                     {/* ── Section: Needs Attention ── */}
                     {actionRequiredMatches.length > 0 && (
                         <Animated.View layout={LinearTransition.duration(200)}>

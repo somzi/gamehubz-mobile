@@ -100,7 +100,6 @@ export function MatchInsightsPanel({ active, primary, opponent, viewerIsPrimary,
         queryFn: () => fetchInsights(primary.id, opponent.id),
         enabled: active && !!primary.id && !!opponent.id,
         staleTime: 60_000,
-        retry: 1,
     });
 
     const h2h = insightsQuery.data?.h2h;

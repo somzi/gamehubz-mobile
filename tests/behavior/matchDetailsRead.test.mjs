@@ -12,8 +12,14 @@ function details(responses) {
         detailsRead: createSingleFlight(), requests: createRequestGate(), matchId: 'match',
         initialStatus: 'scheduled', settledWhileOpen: state.settledWhileOpen,
         setCurrentStatus: status => { state.status = status; },
-        authenticatedFetch: () => { state.requests++; return responses.shift().promise; },
-        ENDPOINTS: { GET_MATCH_DETAILS: id => id }, normalizeEvidenceItems: () => [],
+        setStreams: data => { state.streams = data; },
+        setMySlots: data => { state.slots = data; },
+        setOpponentSlots: data => { state.opponent = data; },
+        setLocalDeadline: data => { state.deadline = data; },
+        setModalVisible: visible => { state.visible = visible; },
+        tournamentId: 'cup', onMatchUpdate: id => { state.refresh = id; },
+        authenticatedFetch: url => { state.url = url; state.requests++; return responses.shift().promise; },
+        ENDPOINTS: { GET_MATCH_DETAILS: id => id, GET_MATCH_DETAILS_FULL: id => id + '/details/full' }, normalizeEvidenceItems: () => [],
         normalizeCondition: v => v, seriesGamesFrom: () => [], normalizeBestOf: v => v,
         setDbHomeUserId: id => { state.home = id; }, setDetailsLoaded: v => { state.loaded = v; },
     };
@@ -46,6 +52,38 @@ test('a successful mutation forces a fresh lookup; an older reply cannot overwri
 });
 
 const reply = body => ({ promise: Promise.resolve({ ok: true, json: async () => body }) });
+
+test('opening reads roles, streams and availability once; polling leaves the calendar alone', async () => {
+    const full = reply({ details: { homeUserId: 'home', awayUserId: 'away', status: 2 },
+        streams: [{ id: 'live' }], availability: { mySlots: ['10'], opponentSlots: ['11'], matchDeadline: 'date' } });
+    const { state, read } = details([full, reply({ homeUserId: 'home', status: 4 })]);
+    const opening = read(true, true);
+    assert.equal(await read(), 'home');
+    assert.equal(await opening, 'home');
+    assert.equal(state.url, 'match/details/full');
+    assert.equal(state.requests, 1);
+    assert.deepEqual(state.streams, [{ id: 'live' }]);
+    assert.deepEqual(state.slots, ['10']);
+    assert.deepEqual(state.opponent, ['11']);
+    assert.equal(state.deadline, 'date');
+    await read();
+    assert.equal(state.status, 'completed');
+    assert.equal(state.url, 'match');
+    assert.deepEqual(state.slots, ['10']);
+});
+
+test('full response keeps settled team games readable and retires cancelled tournaments', async () => {
+    const team = details([reply({ Details: { Status: 2, SubMatches: [
+        { MatchId: 'match', Status: 4, HomePlayer: { UserId: 'home' }, AwayPlayer: { UserId: 'away' } },
+    ] }, Streams: [] })]);
+    assert.equal(await team.read(true, true), 'home');
+    assert.equal(team.state.status, 'completed');
+    assert.equal(team.state.settledWhileOpen.current, true);
+    const cancelled = details([reply({ details: { tournamentStatus: 5 } })]);
+    assert.equal(await cancelled.read(true, true), null);
+    assert.equal(cancelled.state.visible, false);
+    assert.equal(cancelled.state.refresh, 'cup');
+});
 
 test('a read that finds the match settled closes the entry form and owes the list a refresh', async () => {
     // The opponent confirmed this user's report: the report is gone from the details, the list row

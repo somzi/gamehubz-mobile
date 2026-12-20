@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { HubConnectionBuilder, HubConnection, LogLevel } from '@microsoft/signalr';
 import * as SecureStore from 'expo-secure-store';
 import { authenticatedFetch, ENDPOINTS } from '../lib/api';
+import { canRefreshHome } from '../lib/queryRetry';
 import { createCoalescer } from '../lib/coalesce';
 import { startSignalRWithRetry } from '../lib/signalR';
 import { useAuth } from './AuthContext';
@@ -104,7 +105,12 @@ export function BadgesProvider({ children }: { children: React.ReactNode }) {
 
     // One match-list refetch per second at most, for the badge pushes and the chat reads together.
     const matchesRefresh = useMemo(
-        () => createCoalescer(() => { void queryClient.invalidateQueries({ queryKey: ['home-matches'] }); }, MATCHES_REFRESH_WINDOW_MS),
+        () => createCoalescer(() => {
+            if (__DEV__) console.debug('[home-matches] badge or chat update');
+            void queryClient.invalidateQueries(
+                { queryKey: ['home-matches'], predicate: canRefreshHome }, { cancelRefetch: false },
+            );
+        }, MATCHES_REFRESH_WINDOW_MS),
         [queryClient],
     );
     useEffect(() => () => matchesRefresh.cancel(), [matchesRefresh]);

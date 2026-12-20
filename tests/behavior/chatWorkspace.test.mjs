@@ -13,7 +13,7 @@ test('the actual match card owns chat drafts and outbox across modal subtree rem
         return memo.value;
     } };
     const renderCard = matchId => {
-        const chatWorkspace = loadFetcher(path, 'chatWorkspace', { React, ChatWorkspace, matchId });
+        const chatWorkspace = loadFetcher(path, 'chatWorkspace', { React, ChatWorkspace, matchId, sheetRequest: undefined });
         return loadJsxProp(path, 'MatchChatPanel', 'workspace', { chatWorkspace });
     };
     const original = renderCard('A'), response = deferred();

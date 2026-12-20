@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { retryQuery } from './src/lib/queryRetry';
 import { QueryClient } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
@@ -64,7 +65,7 @@ const queryClient = new QueryClient({
       // query before the persister got a chance to serialize it to disk.
       staleTime: 30_000,
       gcTime: 24 * 60 * 60 * 1000,
-      retry: 1,
+      retry: retryQuery,
       refetchOnWindowFocus: false,
     },
   },
