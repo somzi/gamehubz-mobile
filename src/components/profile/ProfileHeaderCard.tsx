@@ -45,8 +45,7 @@ const isSpecificRegion = (region?: RegionType | null) =>
 
 /**
  * Identity block at the top of a profile, shared by the own-profile tab and PlayerProfileScreen.
- * The player's links sit beside the avatar; under it, one bold name, then two quiet lines in the
- * same style — in-game nickname, and country + region folded into a single "Serbia · Europe" line.
+ * Let long country names wrap above the region, even with a large system font.
  */
 export function ProfileHeaderCard({
     avatarUrl,
@@ -62,9 +61,7 @@ export function ProfileHeaderCard({
     const nick = nickname?.trim() || '';
     const flag = countryFlag?.trim() || '';
     const country = countryName?.trim() || '';
-    const location = country
-        ? (isSpecificRegion(region) ? `${country} · ${getRegionName(region)}` : country)
-        : getRegionName(region);
+    const regionLabel = !country || isSpecificRegion(region) ? getRegionName(region) : '';
 
     return (
         <View className={className}>
@@ -109,18 +106,30 @@ export function ProfileHeaderCard({
                                         </Text>
                                     </View>
                                 )}
-                                <View className="flex-row items-center mt-1">
-                                    <View className="w-[18px] items-center">
-                                        {flag ? (
-                                            <Text className="text-[13px]">{flag}</Text>
-                                        ) : (
-                                            <Ionicons name="globe-outline" size={16} color={COLORS.slate500} />
-                                        )}
+                                {!!country && (
+                                    <View className="flex-row items-start mt-1">
+                                        <View className="w-[18px] items-center">
+                                            {flag ? (
+                                                <Text className="text-[13px]">{flag}</Text>
+                                            ) : (
+                                                <Ionicons name="location-outline" size={16} color={COLORS.slate500} />
+                                            )}
+                                        </View>
+                                        <Text className="flex-1 text-[13px] font-medium text-slate-400 ml-1.5">
+                                            {country}
+                                        </Text>
                                     </View>
-                                    <Text className="flex-1 text-[13px] font-medium text-slate-400 ml-1.5" numberOfLines={1}>
-                                        {location}
-                                    </Text>
-                                </View>
+                                )}
+                                {!!regionLabel && (
+                                    <View className="flex-row items-start mt-1">
+                                        <View className="w-[18px] items-center">
+                                            <Ionicons name="globe-outline" size={16} color={COLORS.slate500} />
+                                        </View>
+                                        <Text className="flex-1 text-[13px] font-medium text-slate-400 ml-1.5">
+                                            {regionLabel}
+                                        </Text>
+                                    </View>
+                                )}
                             </View>
                         </View>
 
