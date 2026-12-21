@@ -15,7 +15,7 @@ import { Skeleton } from '../components/ui/Skeleton';
 import { COLORS } from '../lib/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { PLAYER_PROFILE_KEY, fetchPlayerProfile } from '../lib/profileQueries';
+import { PLAYER_PROFILE_KEY, fetchPlayerProfile, useProfileStats, profileCardStats } from '../lib/profileQueries';
 import { UserInfo, SocialType } from '../types/auth';
 import { formatDateSafe, getCurrencySymbol } from '../lib/utils';
 import { getRegionName } from '../lib/countries';
@@ -72,7 +72,8 @@ export default function PlayerProfileScreen() {
     });
 
     const userInfo = profileQuery.data?.userInfo ?? null;
-    const playerMatches = profileQuery.data?.playerMatches ?? null;
+    const stats = useProfileStats(id, focused);
+    const cardStats = profileCardStats(stats.data);
     // "Nothing to paint yet", not "a request is in flight": on a cache hit this is already false
     // in the first frame.
     const isLoading = profileQuery.isPending;
@@ -165,12 +166,6 @@ export default function PlayerProfileScreen() {
 
     const displayData = {
         username: userInfo.username || tCommon('unknown'),
-        totalMatches: playerMatches?.stats?.totalMatches || 0,
-        winPercentage: playerMatches?.stats?.winRate || 0,
-        wins: playerMatches?.stats?.wins || 0,
-        losses: playerMatches?.stats?.losses || 0,
-        draws: playerMatches?.stats?.draws || 0,
-        tournamentsWon: playerMatches?.stats?.tournamentsWon || 0,
         socials: userInfo.userSocials || []
     };
 
@@ -203,6 +198,7 @@ export default function PlayerProfileScreen() {
                 <Text className="text-lg font-black text-white tracking-tight">{t('playerProfile')}</Text>
                 <Pressable
                     onPress={handleShare}
+                    disabled={!cardStats} style={{ opacity: cardStats ? 1 : 0.4 }}
                     className="w-10 h-10 rounded-2xl flex items-center justify-center bg-white/5 border border-white/10 active:opacity-60"
                     accessibilityLabel={t('shareProfile')}
                 >
@@ -255,7 +251,7 @@ export default function PlayerProfileScreen() {
                     </View>
 
                     <View className="px-5 pb-12 flex-1">
-                        {activeTab === 'stats' && <ProfileStatsTab playerMatches={playerMatches} />}
+                        {activeTab === 'stats' && <ProfileStatsTab query={stats} />}
 
                         {activeTab === 'tournaments' && (
                             <View className="gap-3">
@@ -345,21 +341,16 @@ export default function PlayerProfileScreen() {
                 </View>
             </ScrollView>
 
-            <SharePlayerCardModal
-                visible={shareCardVisible}
-                onClose={() => setShareCardVisible(false)}
-                playerId={id}
-                name={userInfo.nickName || userInfo.username || tCommon('player')}
-                avatarUrl={userInfo.avatarUrl}
-                stats={{
-                    matches: displayData.totalMatches,
-                    winRate: displayData.winPercentage,
-                    wins: displayData.wins,
-                    draws: displayData.draws,
-                    losses: displayData.losses,
-                    trophies: displayData.tournamentsWon,
-                }}
-            />
+            {cardStats && (
+                <SharePlayerCardModal
+                    visible={shareCardVisible}
+                    onClose={() => setShareCardVisible(false)}
+                    playerId={id}
+                    name={userInfo.nickName || userInfo.username || tCommon('player')}
+                    avatarUrl={userInfo.avatarUrl}
+                    stats={cardStats}
+                />
+            )}
         </SafeAreaView>
     );
 }

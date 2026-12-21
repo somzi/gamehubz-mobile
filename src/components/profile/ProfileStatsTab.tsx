@@ -1,15 +1,13 @@
 import { useTranslation } from 'react-i18next';
 import React from 'react';
-import { View, Text, StyleSheet, StyleProp, ViewStyle } from 'react-native';
+import { ActivityIndicator, View, Text, StyleSheet, StyleProp, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Defs, G, LinearGradient as SvgLinearGradient, Stop } from 'react-native-svg';
 import { COLORS } from '../../lib/theme';
-import type { PlayerMatchesDto } from '../../types/user';
-
-interface ProfileStatsTabProps {
-    playerMatches: PlayerMatchesDto | null;
-}
+import type { useProfileStats } from '../../lib/profileQueries';
+import { LoadFailedState } from '../ui/EmptyState';
+import { RefreshFailedBanner } from '../ui/RefreshFailedBanner';
 
 const OUTCOME = {
     W: { color: '#34D399', border: 'rgba(52,211,153,0.45)', from: 'rgba(52,211,153,0.32)', to: 'rgba(52,211,153,0.08)' },
@@ -30,22 +28,29 @@ const TABULAR = { fontVariant: ['tabular-nums' as const] };
  * wins / draws / losses beside it — sized so the whole tab fits a phone screen without scrolling.
  * The top row leaves out wins and win rate: the donut below shows both.
  */
-export function ProfileStatsTab({ playerMatches }: ProfileStatsTabProps) {
+export function ProfileStatsTab({ query }: { query: ReturnType<typeof useProfileStats> }) {
     const { t } = useTranslation('profile');
     const { t: tCommon } = useTranslation('common');
 
+    const playerMatches = query.data;
     const stats = playerMatches?.stats;
-    const totalMatches = stats?.totalMatches || 0;
-    const wins = stats?.wins || 0;
-    const draws = stats?.draws || 0;
-    const losses = stats?.losses || 0;
-    const winPercentage = Math.max(0, Math.min(100, Math.round(stats?.winRate || 0)));
+    const retry = () => { void query.refetch({ cancelRefetch: false }); };
+    if (!stats) {
+        if (query.isFetching) return <ActivityIndicator color={COLORS.primary} />;
+        return <LoadFailedState onRetry={retry} />;
+    }
+
+    const { totalMatches, wins, draws, losses } = stats;
+    const winPercentage = Math.max(0, Math.min(100, Math.round(stats.winRate)));
     const filled = (winPercentage / 100) * DONUT_CIRCUMFERENCE;
     // The API sends the latest first; the strip reads left to right, oldest to latest.
     const form = [...(playerMatches?.performance || [])].reverse().slice(-10);
 
     return (
         <View style={{ gap: 10 }}>
+            {(query.isError || query.isPaused) && (
+                <RefreshFailedBanner onRetry={retry} retrying={query.isFetching} />
+            )}
             {/* ─── Career ─── */}
             <Panel style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 4 }}>
                 <CareerStat icon="game-controller" iconColor="rgba(52,211,153,0.75)" value={stats ? totalMatches : undefined} label={t('matches')} />

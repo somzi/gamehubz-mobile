@@ -12,9 +12,7 @@ import { useAuth } from '../context/AuthContext';
 import { useNavigation, useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { RootStackParamList } from '../types/navigation';
-import { authenticatedFetch, ENDPOINTS } from '../lib/api';
-import { useQuery } from '@tanstack/react-query';
-import { normalizePlayerMatches } from '../lib/profileQueries';
+import { useProfileStats, profileCardStats } from '../lib/profileQueries';
 import { SocialType } from '../types/auth';
 import { parseUtcDate, formatDateSafe, getCurrencySymbol } from '../lib/utils';
 import { getRegionName } from '../lib/countries';
@@ -46,18 +44,8 @@ export default function ProfileScreen() {
         userMatches, matchesError, hasMoreMatches, isLoadingMoreMatches, loadMoreMatches,
     } = useProfileLists(user?.id, activeTab, focused);
 
-    const stats = useQuery({
-        queryKey: ['player-stats', user?.id],
-        enabled: focused && !!user?.id,
-        staleTime: 30_000,
-        queryFn: async () => {
-            const res = await authenticatedFetch(ENDPOINTS.GET_PLAYER_STATS(user!.id));
-            if (!res.ok) throw new Error(t('refreshStatsFailed'));
-            const data = await res.json();
-            return normalizePlayerMatches(data.result ?? data);
-        },
-    });
-    const playerMatches = stats.data ?? null;
+    const stats = useProfileStats(user?.id, focused);
+    const cardStats = profileCardStats(stats.data);
     const refreshedAt = useRef(0);
     useFocusEffect(useCallback(() => {
         if (!user?.id || Date.now() - refreshedAt.current < 30_000) return;
@@ -79,12 +67,6 @@ export default function ProfileScreen() {
 
     const displayData = {
         username: user?.username || t('guest'),
-        totalMatches: playerMatches?.stats?.totalMatches || 0,
-        winPercentage: playerMatches?.stats?.winRate || 0,
-        wins: playerMatches?.stats?.wins || 0,
-        losses: playerMatches?.stats?.losses || 0,
-        draws: playerMatches?.stats?.draws || 0,
-        tournamentsWon: playerMatches?.stats?.tournamentsWon || 0,
         socials: user?.userSocials || []
     };
 
@@ -131,6 +113,7 @@ export default function ProfileScreen() {
                 <View className="flex-row items-center gap-2">
                     <Pressable
                         onPress={() => { if (user?.id) setShareCardVisible(true); }}
+                        disabled={!cardStats} style={{ opacity: cardStats ? 1 : 0.4 }}
                         className="w-10 h-10 rounded-2xl flex items-center justify-center bg-white/5 border border-white/10 active:opacity-60"
                         accessibilityLabel={t('shareProfile')}
                     >
@@ -179,7 +162,7 @@ export default function ProfileScreen() {
                     </View>
 
                     <View className="px-5 pb-12">
-                        {activeTab === 'stats' && <ProfileStatsTab playerMatches={playerMatches} />}
+                        {activeTab === 'stats' && <ProfileStatsTab query={stats} />}
 
                         {activeTab === 'tournaments' && (
                             <View className="gap-3">
@@ -269,21 +252,14 @@ export default function ProfileScreen() {
                 </View>
             </ScrollView>
 
-            {user?.id && (
+            {user?.id && cardStats && (
                 <SharePlayerCardModal
                     visible={shareCardVisible}
                     onClose={() => setShareCardVisible(false)}
                     playerId={user.id}
                     name={user.nickName || user.username || tCommon('player')}
                     avatarUrl={user.avatarUrl}
-                    stats={{
-                        matches: displayData.totalMatches,
-                        winRate: displayData.winPercentage,
-                        wins: displayData.wins,
-                        draws: displayData.draws,
-                        losses: displayData.losses,
-                        trophies: displayData.tournamentsWon,
-                    }}
+                    stats={cardStats}
                 />
             )}
         </SafeAreaView>

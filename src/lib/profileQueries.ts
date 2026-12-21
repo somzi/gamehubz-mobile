@@ -1,4 +1,5 @@
 import i18n from '../i18n';
+import { useQuery } from '@tanstack/react-query';
 import { authenticatedFetch, ENDPOINTS } from './api';
 import type { UserInfo } from '../types/auth';
 import type { PlayerMatchesDto } from '../types/user';
@@ -27,45 +28,55 @@ export async function fetchHub(hubId: string): Promise<any> {
     return data.result || data;
 }
 
-/** The player header: identity and the career numbers beside it, fetched together. */
-export interface PlayerProfileData {
-    userInfo: UserInfo | null;
-    playerMatches: PlayerMatchesDto | null;
+// Identity and stats refresh independently. A failing stats request must reject so
+// React Query retains the last successful values for this player.
+export async function fetchPlayerProfile(userId: string) {
+    const response = await authenticatedFetch(ENDPOINTS.GET_USER_INFO(userId));
+    if (!response.ok) throw new Error(i18n.t('profile:couldNotLoadPlayer'));
+    const data = await response.json();
+    const d = data.result ?? data;
+    const userInfo: UserInfo = {
+        ...d,
+        id: d.id || d.Id,
+        username: d.username || d.Username,
+        nickName: d.nickName || d.NickName || d.Nickname || d.nickname,
+        avatarUrl: d.avatarUrl || d.AvatarUrl || d.Avatar || d.avatar,
+    };
+    return { userInfo };
 }
 
-export async function fetchPlayerProfile(userId: string): Promise<PlayerProfileData> {
-    // One round trip's worth of latency for both, as before.
-    const [infoRes, statsRes] = await Promise.all([
-        authenticatedFetch(ENDPOINTS.GET_USER_INFO(userId)),
-        authenticatedFetch(ENDPOINTS.GET_PLAYER_STATS(userId)),
-    ]);
-
-    // Half a profile is still worth showing — only a total failure is an error. Kept from the
-    // original inline fetch, along with every casing fallback below: the API answers in both.
-    if (!infoRes.ok && !statsRes.ok) {
-        throw new Error(i18n.t('profile:couldNotLoadPlayer'));
+export async function fetchPlayerStats(userId: string): Promise<PlayerMatchesDto> {
+    const response = await authenticatedFetch(ENDPOINTS.GET_PLAYER_STATS(userId));
+    if (!response.ok) throw new Error(i18n.t('profile:refreshStatsFailed'));
+    const data = await response.json();
+    const payload = data?.result ?? data;
+    const stats = payload?.stats ?? payload?.Stats;
+    if (typeof (stats?.totalMatches ?? stats?.TotalMatches) !== 'number') {
+        throw new Error(i18n.t('profile:refreshStatsFailed'));
     }
+    return normalizePlayerMatches(payload);
+}
 
-    let userInfo: UserInfo | null = null;
-    if (infoRes.ok) {
-        const infoData = await infoRes.json();
-        const d = infoData.result || infoData;
-        userInfo = {
-            ...d,
-            id: d.id || d.Id,
-            username: d.username || d.Username,
-            nickName: d.nickName || d.NickName || d.Nickname || d.nickname,
-            avatarUrl: d.avatarUrl || d.AvatarUrl || d.Avatar || d.avatar,
-        };
-    }
+export function useProfileStats(userId: string | undefined, focused: boolean) {
+    return useQuery({
+        queryKey: ['player-stats', userId],
+        enabled: focused && !!userId,
+        staleTime: 30_000,
+        queryFn: () => fetchPlayerStats(userId!),
+    });
+}
 
-    let playerMatches: PlayerMatchesDto | null = null;
-    if (statsRes.ok) {
-        const statsData = await statsRes.json();
-        playerMatches = normalizePlayerMatches(statsData.result || statsData);
-    }
-
-    return { userInfo, playerMatches };
+export function profileCardStats(data: PlayerMatchesDto | undefined) {
+    const stats = data?.stats;
+    if (!stats) return null;
+    return {
+        matches: stats.totalMatches,
+        winRate: stats.winRate,
+        wins: stats.wins,
+        draws: stats.draws,
+        losses: stats.losses,
+        trophies: stats.tournamentsWon,
+    };
 }
 
 /** The stats endpoint's payload, shared by both profile screens. */

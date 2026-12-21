@@ -643,6 +643,7 @@ export const authenticatedFetch = async (url: string, options: RequestInit = {})
             ok: response.status >= 200 && response.status < 300,
             status: response.status,
             statusText: response.statusText,
+            headers: response.headers,
             json: async () => { assertSession(version); return response.data; },
             text: async () => {
                 assertSession(version);
