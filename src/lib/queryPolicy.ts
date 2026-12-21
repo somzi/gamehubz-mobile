@@ -14,7 +14,7 @@ export function uniqueProfileRows(pages: any[][], kind: 'matches' | 'tournaments
 
 // A result can change both players' stats and the last page of an already open profile.
 export async function invalidateMatchViews(client: QueryClient) {
-    const keys = ['home-matches', 'player-stats', 'player-profile', 'profile-matches', 'profile-tournaments'];
+    const keys = ['home-matches', 'match-insights', 'player-stats', 'player-profile', 'profile-matches', 'profile-tournaments'];
     await Promise.all(keys.map(async name => {
         const queryKey = [name];
         await client.cancelQueries({ queryKey });

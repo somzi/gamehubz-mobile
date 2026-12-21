@@ -39,6 +39,20 @@ test('cached tournament state cannot override a cancelled match response', () =>
     assert.equal(loadFetcher(file, 'isCancelled', { tournamentStatus: 3, matchDetails: { status: 5 } }), false);
 });
 
+test('a saved result refreshes both directions of a still-fresh head-to-head query', async t => {
+    const client = new QueryClient();
+    t.after(() => client.clear());
+    let total = 4;
+    const read = (a, b) => client.fetchQuery({
+        queryKey: ['match-insights', a, b], staleTime: 60_000,
+        queryFn: async () => ({ totalMatches: total }),
+    });
+    for (const [a, b] of [['a', 'b'], ['b', 'a']]) assert.equal((await read(a, b)).totalMatches, 4);
+    total = 5;
+    await invalidateMatchViews(client);
+    for (const [a, b] of [['a', 'b'], ['b', 'a']]) assert.equal((await read(a, b)).totalMatches, 5);
+});
+
 test('a result refreshes a mounted but hidden empty history on return without a badge change', async t => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     const key = ['profile-matches', 'viewer'];
