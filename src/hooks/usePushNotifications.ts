@@ -6,6 +6,7 @@ import * as Device from 'expo-device';
 import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
 import { apiClient, ENDPOINTS } from '../lib/api';
+import { serverSessionEnded } from '../lib/endServerSession';
 
 export type PermissionStatus = 'granted' | 'denied' | 'undetermined';
 
@@ -89,6 +90,8 @@ export function usePushNotifications() {
 
     const syncTokenWithServer = async (token: string) => {
         try {
+            // Signing in again right after signing out: the old sign-out must not release this one.
+            await serverSessionEnded();
             await apiClient.post(ENDPOINTS.PUSH_TOKEN, {
                 token,
                 platform: Platform.OS,

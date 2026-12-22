@@ -192,6 +192,8 @@ export const ENDPOINTS = {
     EXPORT_TOURNAMENT_CSV: (id: string, dataset: 'standings' | 'matches') =>
         `${API_BASE_URL}/api/tournament/${id}/export/csv?dataset=${dataset}`,
     PUSH_TOKEN: `${API_BASE_URL}/api/user/push-token`,
+    // Signing out on a phone: this device stops getting the account's notifications.
+    RELEASE_PUSH_TOKEN: `${API_BASE_URL}/api/user/push-token/release`,
     // Stored on the profile because push notifications and e-mails are written in the
     // RECIPIENT's language, long after the request that triggered them.
     SET_LANGUAGE: `${API_BASE_URL}/api/user/language`,

@@ -3745,7 +3745,8 @@ export default function TournamentDetailsScreen() {
                                                     ) : undefined}
                                                     // Room anywhere on the roster counts — a full lineup can still take
                                                     // bench players, so gate on capacity, not on the lineup.
-                                                    footer={(!userTeam && !isUserRegistered && roster.hasRoom) ? (
+                                                    // Up to and including Live: afterwards the server refuses every entry.
+                                                    footer={((tournament?.status ?? 99) <= 3 && !userTeam && !isUserRegistered && roster.hasRoom) ? (
                                                         <Button
                                                             className={needsApproval ? 'bg-blue-500 py-3 rounded-2xl w-full mt-1' : 'bg-team py-3 rounded-2xl w-full mt-1'}
                                                             onPress={() => handleJoinTeam(teamId as string, needsApproval)}

@@ -10,6 +10,7 @@ import { usePushNotifications, STORAGE_KEY_LAST_SYNCED_TOKEN } from '../hooks/us
 import { syncLanguageWithServer, STORAGE_KEY_LAST_SYNCED_LANGUAGE } from '../lib/languageSync';
 import { fetchTextWithTimeout, transportErrorKey } from '../lib/fetchWithTimeout';
 import { queueAuthStorage } from '../lib/authStorage';
+import { endServerSession } from '../lib/endServerSession';
 import { clearChatWorkspaces } from '../lib/chatWorkspace';
 
 
@@ -56,7 +57,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
     };
     const [token, setToken] = useState<string | null>(null);
-    const [refreshToken, setRefreshToken] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [isAppReady, setIsAppReady] = useState(false);
     const sessionVersion = useRef(0);
@@ -99,7 +99,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 if (storedAccess && storedRefresh) {
                     setToken(storedAccess);
                     setAuthToken(storedAccess);
-                    setRefreshToken(storedRefresh);
 
                     const storedUserStr = await SecureStore.getItemAsync('user_meta');
                     if (storedUserStr) {
@@ -128,7 +127,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             wipeSessionCache().catch(() => { });
             _setUser(null);
             setToken(null);
-            setRefreshToken(null);
             setAuthToken(null);
             void clearStoredSession();
         });
@@ -349,7 +347,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
                 setToken(newAcc);
                 setAuthToken(newAcc);
-                setRefreshToken(newRef);
                 setUser(normalizeUser(data.user));
 
 
@@ -558,23 +555,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setAuthToken(null);
         setUser(null);
         setToken(null);
-        setRefreshToken(null);
+        // Storage holds the current tokens (a refresh replaces the ones from sign-in). Queued ahead of
+        // the cleanup, which deletes them.
+        void queueAuthStorage(async () => ({
+            accessToken: await SecureStore.getItemAsync('access_token'),
+            refreshToken: await SecureStore.getItemAsync('refresh_token'),
+            pushToken: await SecureStore.getItemAsync(STORAGE_KEY_LAST_SYNCED_TOKEN),
+        })).then(endServerSession).catch((error) => console.warn('[AuthContext] Logout API error:', error));
         const cleanup = clearStoredSession();
-        if (refreshToken) {
-                void fetchTextWithTimeout(`${API_BASE_URL}/api/Auth/logout`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': token ? `Bearer ${token}` : ''
-                    },
-                    body: JSON.stringify(refreshToken),
-                }).catch((error) => console.warn('[AuthContext] Logout API error:', error));
-        }
         // Wipe cached data so a subsequent login as a different user doesn't
         // paint the previous account's snapshot from the persisted store.
         await wipeSessionCache();
         await cleanup;
-    }, [refreshToken, token, wipeSessionCache, clearStoredSession]);
+    }, [wipeSessionCache, clearStoredSession]);
 
     const deleteAccount = useCallback(async (): Promise<boolean> => {
         setIsLoading(true);
@@ -588,7 +581,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 setAuthToken(null);
                 setUser(null);
                 setToken(null);
-                setRefreshToken(null);
                 const cleanup = clearStoredSession();
                 await wipeSessionCache();
                 await cleanup;
