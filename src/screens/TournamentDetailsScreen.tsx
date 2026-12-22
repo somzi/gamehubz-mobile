@@ -2398,8 +2398,8 @@ export default function TournamentDetailsScreen() {
     // group / league view — the strip fills whatever width it is given either way.
     const adminPills = adminStripItems.length > 0 ? <StatStrip items={adminStripItems} /> : null;
 
-    // Admin-only bracket controls for the Groups + Bracket format:
-    //  • Reset Bracket  — visible once the knockout is drawn; tears it down so a group result can be fixed.
+    // Admin-only bracket controls where the knockout is drawn from a table (Groups or Swiss + Bracket):
+    //  • Reset Bracket  — visible once the knockout is drawn; tears it down so an earlier result can be fixed.
     //  • Draw Bracket   — visible when the groups are complete but the knockout is empty (e.g. after a reset).
     //  • Swap Seeds     — platform admin only; the backend refuses it for tournament staff.
     const renderBracketAdminActions = () => {
@@ -2407,12 +2407,14 @@ export default function TournamentDetailsScreen() {
 
         const norm = (s: any) => s.type ?? s.Type;
         const hasGroupStage = stages.some((s: any) => norm(s) === 1); // StageType.GroupStage
-        if (!hasGroupStage) return null;
-
         // Knockout stages: SingleEliminationBracket (3), DE Winners Bracket (4), DE Losers Bracket (5).
-        // Include LB so a played LB fixture on a DE tournament also disables Reset.
-        const knockoutMatches = stages
-            .filter((s: any) => norm(s) === 3 || norm(s) === 4 || norm(s) === 5)
+        // Include LB so a played LB fixture on a DE tournament also disables Reset, and the Swiss
+        // PlayIn (7), which a reset removes together with the bracket.
+        const knockoutStages = stages.filter((s: any) => [3, 4, 5, 7].includes(norm(s)));
+        // Swiss (6) without a knockout ends on its table: nothing to draw.
+        if (!hasGroupStage && !(knockoutStages.length > 0 && stages.some((s: any) => norm(s) === 6))) return null;
+
+        const knockoutMatches = knockoutStages
             .flatMap((s: any) => (s.rounds ?? s.Rounds ?? []).flatMap((r: any) => r.matches ?? r.Matches ?? []));
         const knockoutDrawn = knockoutMatches.length > 0;
 
@@ -2428,7 +2430,7 @@ export default function TournamentDetailsScreen() {
             return home && away && (st === 3 || st === 4 || st === 5);
         });
 
-        const groupStage = stages.find((s: any) => norm(s) === 1);
+        const groupStage = stages.find((s: any) => norm(s) === 1 || norm(s) === 6);
         const groupMatches = (groupStage?.groups ?? groupStage?.Groups ?? [])
             .flatMap((g: any) => g.matches ?? g.Matches ?? []);
         // NoShow (5) counts as played-out here: nobody is ever going to play that fixture, so it
@@ -2439,7 +2441,7 @@ export default function TournamentDetailsScreen() {
 
         const showReset = knockoutDrawn && !anyKnockoutPlayed;
         const showDraw = !knockoutDrawn && groupComplete;
-        const canSwap = isPlatformAdmin && knockoutDrawn && getSwappableBracketTeams().length >= 2;
+        const canSwap = isPlatformAdmin && hasGroupStage && knockoutDrawn && getSwappableBracketTeams().length >= 2;
         if (!showReset && !showDraw) return null;
 
         return (

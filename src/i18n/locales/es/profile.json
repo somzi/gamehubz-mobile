@@ -18,6 +18,8 @@
   "win": "Victoria",
   "draw": "Empate",
   "loss": "Derrota",
+  "annulled": "Anulado",
+  "annulledHint": "Retirado del cuadro al corregirse un resultado anterior",
   "oldest": "Más antiguo",
   "latest": "Más reciente",
   "noPerformanceData": "Aún no hay datos de rendimiento",

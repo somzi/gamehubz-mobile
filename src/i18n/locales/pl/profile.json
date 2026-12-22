@@ -18,6 +18,8 @@
   "win": "Wygrana",
   "draw": "Remis",
   "loss": "Porażka",
+  "annulled": "Anulowany",
+  "annulledHint": "Usunięty z drabinki po poprawieniu wcześniejszego wyniku",
   "oldest": "Najstarsze",
   "latest": "Najnowsze",
   "noPerformanceData": "Brak danych o wynikach",

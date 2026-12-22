@@ -18,6 +18,8 @@
   "win": "Pobeda",
   "draw": "Nerešeno",
   "loss": "Poraz",
+  "annulled": "Poništen",
+  "annulledHint": "Uklonjen iz žreba kada je ispravljen raniji rezultat",
   "oldest": "Najstarije",
   "latest": "Najnovije",
   "noPerformanceData": "Još nema podataka o učinku",

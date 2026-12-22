@@ -20,6 +20,8 @@ interface MatchHistoryCardProps {
     date: string;
     userScore?: number;
     opponentScore?: number;
+    /** Played, then taken out of the bracket by a correction higher up; the result itself stands. */
+    annulled?: boolean;
     onPress?: () => void;
     className?: string;
 }
@@ -72,6 +74,7 @@ export const MatchHistoryCard = React.memo(function MatchHistoryCard({
     date,
     userScore,
     opponentScore,
+    annulled = false,
     onPress,
     className,
 }: MatchHistoryCardProps) {
@@ -87,7 +90,7 @@ export const MatchHistoryCard = React.memo(function MatchHistoryCard({
             disabled={!onPress}
             pressedScale={0.98}
             className={className}
-            accessibilityLabel={[`vs ${opponentName}`, resultLabel, hasScore ? `${userScore}:${opponentScore}` : null, tournamentName, hubName, date]
+            accessibilityLabel={[`vs ${opponentName}`, resultLabel, hasScore ? `${userScore}:${opponentScore}` : null, tournamentName, hubName, date, annulled ? t('profile:annulled') : null]
                 .filter(Boolean)
                 .join('. ')}
         >
@@ -141,6 +144,16 @@ export const MatchHistoryCard = React.memo(function MatchHistoryCard({
                                     minimumFontScale={0.8}
                                 >
                                     {date}
+                                </Text>
+                            )}
+                            {annulled && (
+                                <Text
+                                    className="w-full text-center text-[11px] leading-[14px] font-bold text-slate-400"
+                                    numberOfLines={1}
+                                    adjustsFontSizeToFit
+                                    minimumFontScale={0.8}
+                                >
+                                    {t('profile:annulled')}
                                 </Text>
                             )}
                         </View>

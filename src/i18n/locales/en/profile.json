@@ -18,6 +18,8 @@
   "win": "Win",
   "draw": "Draw",
   "loss": "Loss",
+  "annulled": "Annulled",
+  "annulledHint": "Taken out of the bracket when an earlier result was corrected",
   "oldest": "Oldest",
   "latest": "Latest",
   "noPerformanceData": "No performance data yet",

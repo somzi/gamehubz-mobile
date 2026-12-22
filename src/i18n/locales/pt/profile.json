@@ -18,6 +18,8 @@
   "win": "Vitória",
   "draw": "Empate",
   "loss": "Derrota",
+  "annulled": "Anulada",
+  "annulledHint": "Retirada do chaveamento após a correção de um resultado anterior",
   "oldest": "Mais antigo",
   "latest": "Mais recente",
   "noPerformanceData": "Ainda não há dados de desempenho",

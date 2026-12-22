@@ -18,6 +18,8 @@ export interface MatchListItemDto {
     opponentName: string;
     opponentScore: number | null;
     userScore: number | null;
+    /** Played, but later taken out of the bracket because an earlier result was corrected. */
+    isAnnulled?: boolean;
 }
 
 export interface PlayerPerformanceDto {

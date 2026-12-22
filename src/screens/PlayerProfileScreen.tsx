@@ -316,6 +316,7 @@ export default function PlayerProfileScreen() {
                                                 ) ? 'draw' : (match.isWin === true || match.IsWin === true ? 'win' : (match.isWin === false || match.IsWin === false ? 'loss' : 'draw'))}
                                                 userScore={match.userScore ?? match.UserScore ?? undefined}
                                                 opponentScore={match.opponentScore ?? match.OpponentScore ?? undefined}
+                                                annulled={(match.isAnnulled ?? match.IsAnnulled) === true}
                                                 date={formatDateSafe(match.scheduledTime || match.ScheduledTime, tCommon('app.notAvailableShort'))}
                                             />
                                         ))}
